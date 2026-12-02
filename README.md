@@ -1,0 +1,48 @@
+# IRHub frontend
+
+Interfaccia mobile first per IRHub. Questo repository è **solo il frontend** e ha un Git proprio, senza remoto. Il backend sta nella cartella sorella `backend`.
+
+Nella Fase 0 la pagina chiede `GET /api/health` e mostra lo stato. Se il backend risponde, compare `ok`.
+
+## Requisiti
+
+- Node.js 22 o superiore
+- npm
+
+## Installazione sul PC
+
+Dalla cartella `frontend`:
+
+```powershell
+npm install
+npm run install-hooks
+npm run dev
+```
+
+Il dev server resta su `http://127.0.0.1:5173` e inoltra `/api` a `http://127.0.0.1:8000`. Avviare prima il backend, poi aprire quella pagina: deve comparire **ok**.
+
+`npm run install-hooks` installa l'hook Git `pre-commit`, che esegue lint e test.
+
+Su Linux, Raspberry Pi e Termux, con `make` installato:
+
+```sh
+make install
+make dev
+make check
+```
+
+Senza `make` i comandi sono gli script npm: `dev`, `test`, `lint`, `build`, `preview`, `check`.
+
+| Comando | Effetto |
+| --- | --- |
+| `install` | `npm install` e hook Git |
+| `dev` | Vite su `127.0.0.1:5173` |
+| `test` | Vitest |
+| `lint` | ESLint e `vue-tsc` |
+| `build` | Type check e build di produzione in `dist/` |
+| `run` | Anteprima della build |
+| `check` | lint, test e build |
+
+Le stringhe visibili passano da vue-i18n. La lingua predefinita è l'italiano. Il valore `ok` arriva dall'API, non dal catalogo delle traduzioni.
+
+Il tema segue `color-scheme` del sistema. La PWA arriva in una fase successiva: l'installazione sul telefono richiederà HTTPS, documentato quando ci sarà il service worker.
