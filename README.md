@@ -2,7 +2,7 @@
 
 Interfaccia mobile first per IRHub. Questo repository è **solo il frontend** e ha un Git proprio, senza remoto. Il backend sta nella cartella sorella `backend`.
 
-Nella Fase 0 la pagina chiede `GET /api/health` e mostra lo stato. Se il backend risponde, compare `ok`.
+La barra in basso apre Casa, dispositivi, tasti, routine, Follow Me, registro e impostazioni. Casa chiede `GET /api/health`: se il backend risponde, compare `ok`. Il token, se il backend ne ha uno, si incolla in Impostazioni e resta nel browser. Follow Me in questa interfaccia crea un profilo in prova a secco: prepara il frame e non lo trasmette. Il protocollo reale della marca non c'è.
 
 ## Requisiti
 
