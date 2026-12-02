@@ -44,14 +44,22 @@ describe('App', () => {
 
   it('shows a loading message until the API answers', async () => {
     let resolveFetch: (value: Response) => void = () => undefined
+    let calls = 0
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
+      vi.fn(() => {
+        calls += 1
+        if (calls === 1) {
+          return new Promise<Response>((resolve) => {
             resolveFetch = resolve
-          }),
-      ),
+          })
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response)
+      }),
     )
 
     const { wrapper, router } = mountApp()

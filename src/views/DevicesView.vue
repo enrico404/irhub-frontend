@@ -21,6 +21,7 @@ const devices = ref<Device[]>([])
 const found = ref<DiscoveredDevice[]>([])
 const name = ref('')
 const ip = ref('')
+const confirmingId = ref('')
 
 function showError(error: unknown) {
   notice.value = ''
@@ -74,9 +75,14 @@ async function check(device: Device) {
 }
 
 async function remove(device: Device) {
+  if (confirmingId.value !== device.id) {
+    confirmingId.value = device.id
+    return
+  }
   errorKey.value = ''
   try {
     await deleteDevice(device.id)
+    confirmingId.value = ''
     await reload()
   } catch (error) {
     showError(error)
@@ -86,85 +92,124 @@ async function remove(device: Device) {
 
 <template>
   <main class="screen">
-    <h1>{{ t('devices.title') }}</h1>
-    <p
-      v-if="loading"
-      role="status"
-    >
-      {{ t('common.loading') }}
-    </p>
-    <p
-      v-else-if="errorKey"
-      role="alert"
-    >
-      {{ t(errorKey) }}
-    </p>
-    <p
-      v-else-if="devices.length === 0"
-      data-testid="devices-empty"
-    >
-      {{ t('common.empty') }}
-    </p>
-    <p
-      v-if="notice"
-      role="status"
-    >
-      {{ notice }}
-    </p>
-    <ul>
-      <li
-        v-for="device in devices"
-        :key="device.id"
+    <header class="page-head">
+      <h1>{{ t('devices.title') }}</h1>
+    </header>
+    <section>
+      <h2 class="section-title">
+        {{ t('devices.list') }}
+      </h2>
+      <p
+        v-if="loading"
+        class="banner"
+        role="status"
       >
-        <span>{{ device.name }} · {{ device.ip }}</span>
-        <button
-          type="button"
-          @click="check(device)"
+        {{ t('common.loading') }}
+      </p>
+      <p
+        v-else-if="errorKey"
+        class="banner banner-alert"
+        role="alert"
+      >
+        {{ t(errorKey) }}
+      </p>
+      <template v-else-if="devices.length === 0">
+        <p
+          class="empty"
+          data-testid="devices-empty"
         >
-          {{ t('devices.test') }}
-        </button>
-        <button
-          type="button"
-          @click="remove(device)"
+          {{ t('common.empty') }}
+        </p>
+        <p class="hint">
+          {{ t('devices.emptyHint') }}
+        </p>
+      </template>
+      <p
+        v-if="notice"
+        class="banner"
+        role="status"
+      >
+        {{ notice }}
+      </p>
+      <ul class="stack">
+        <li
+          v-for="device in devices"
+          :key="device.id"
+          class="card"
         >
-          {{ t('common.delete') }}
-        </button>
-      </li>
-    </ul>
-    <form @submit.prevent="addDevice">
-      <label>
-        {{ t('common.name') }}
+          <div class="card-head">
+            <div class="card-main">
+              <strong>{{ device.name }}</strong>
+              <span class="meta">{{ device.ip }}</span>
+            </div>
+            <button
+              class="btn btn-danger"
+              type="button"
+              @click="remove(device)"
+            >
+              {{ confirmingId === device.id ? t('common.confirmDelete') : t('common.delete') }}
+            </button>
+          </div>
+          <div class="actions">
+            <button
+              class="btn"
+              type="button"
+              @click="check(device)"
+            >
+              {{ t('devices.test') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <form
+      class="panel"
+      @submit.prevent="addDevice"
+    >
+      <h2>{{ t('common.add') }}</h2>
+      <label class="field">
+        <span>{{ t('common.name') }}</span>
         <input
           v-model="name"
           name="device-name"
           required
         >
       </label>
-      <label>
-        {{ t('devices.ip') }}
+      <label class="field">
+        <span>{{ t('devices.ip') }}</span>
         <input
           v-model="ip"
           name="device-ip"
+          inputmode="decimal"
           required
         >
       </label>
-      <button type="submit">
+      <button
+        class="btn btn-primary"
+        type="submit"
+      >
         {{ t('common.add') }}
       </button>
+      <button
+        class="btn btn-ghost"
+        type="button"
+        @click="discover"
+      >
+        {{ t('devices.discover') }}
+      </button>
     </form>
-    <button
-      type="button"
-      @click="discover"
-    >
-      {{ t('devices.discover') }}
-    </button>
-    <ul>
+    <ul class="stack">
       <li
         v-for="item in found"
         :key="item.mac"
+        class="card"
       >
-        {{ item.name }} · {{ item.ip }}
-        <span v-if="item.locked">{{ t('devices.locked') }}</span>
+        <strong>{{ item.name }}</strong>
+        <span class="meta">{{ item.ip }}</span>
+        <span
+          v-if="item.locked"
+          class="banner banner-alert"
+        >{{ t('devices.locked') }}</span>
       </li>
     </ul>
   </main>

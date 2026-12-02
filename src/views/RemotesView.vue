@@ -104,88 +104,107 @@ async function send(code: Code) {
 
 <template>
   <main class="screen">
-    <h1>{{ t('remotes.title') }}</h1>
+    <header class="page-head">
+      <h1>{{ t('remotes.title') }}</h1>
+    </header>
     <p
       v-if="loading"
+      class="banner"
       role="status"
     >
       {{ t('common.loading') }}
     </p>
     <p
       v-if="errorKey"
+      class="banner banner-alert"
       role="alert"
     >
       {{ t(errorKey) }}
     </p>
-    <label>
-      {{ t('remotes.device') }}
-      <select v-model="deviceId">
-        <option
-          v-for="device in devices"
-          :key="device.id"
-          :value="device.id"
-        >
-          {{ device.name }}
-        </option>
-      </select>
-    </label>
-    <form @submit.prevent="addRemote">
-      <label>
-        {{ t('remotes.newRemote') }}
-        <input
-          v-model="remoteName"
-          required
-        >
+    <section class="panel">
+      <h2>{{ t('remotes.newRemote') }}</h2>
+      <label class="field">
+        <span>{{ t('remotes.device') }}</span>
+        <select v-model="deviceId">
+          <option
+            v-for="device in devices"
+            :key="device.id"
+            :value="device.id"
+          >
+            {{ device.name }}
+          </option>
+        </select>
       </label>
-      <button
-        type="submit"
-        :disabled="!deviceId"
-      >
-        {{ t('common.add') }}
-      </button>
-    </form>
-    <label>
-      {{ t('remotes.remote') }}
-      <select v-model="remoteId">
-        <option
-          v-for="remote in remotes"
-          :key="remote.id"
-          :value="remote.id"
-        >
-          {{ remote.name }}
-        </option>
-      </select>
-    </label>
-    <form @submit.prevent="learn">
-      <label>
-        {{ t('remotes.learn') }}
-        <input
-          v-model="codeName"
-          required
-        >
-      </label>
-      <button
-        type="submit"
-        :disabled="!remoteId"
-      >
-        {{ t('remotes.learn') }}
-      </button>
-    </form>
-    <ul>
-      <li
-        v-for="code in codes"
-        :key="code.id"
-      >
-        <span>{{ code.name }}</span>
+      <form @submit.prevent="addRemote">
+        <label class="field">
+          <span>{{ t('remotes.newRemote') }}</span>
+          <input
+            v-model="remoteName"
+            required
+          >
+        </label>
         <button
-          type="button"
-          @click="send(code)"
+          class="btn btn-primary"
+          type="submit"
+          :disabled="!deviceId"
         >
-          {{ t('common.send') }}
+          {{ t('common.add') }}
         </button>
-      </li>
-    </ul>
-    <p v-if="!loading && codes.length === 0">
+      </form>
+    </section>
+    <section class="panel">
+      <h2>{{ t('remotes.codes') }}</h2>
+      <label class="field">
+        <span>{{ t('remotes.remote') }}</span>
+        <select v-model="remoteId">
+          <option
+            v-for="remote in remotes"
+            :key="remote.id"
+            :value="remote.id"
+          >
+            {{ remote.name }}
+          </option>
+        </select>
+      </label>
+      <form @submit.prevent="learn">
+        <label class="field">
+          <span>{{ t('remotes.learn') }}</span>
+          <input
+            v-model="codeName"
+            required
+          >
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="!remoteId"
+        >
+          {{ t('remotes.learn') }}
+        </button>
+      </form>
+      <ul class="stack">
+        <li
+          v-for="code in codes"
+          :key="code.id"
+          class="card"
+        >
+          <div class="card-head">
+            <strong>{{ code.name }}</strong>
+            <button
+              class="btn"
+              type="button"
+              @click="send(code)"
+            >
+              {{ t('common.send') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+    <p
+      v-if="!loading && codes.length === 0"
+      class="empty"
+    >
       {{ t('common.empty') }}
     </p>
   </main>

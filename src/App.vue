@@ -1,35 +1,100 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { computed, ref } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import NavIcon from './components/NavIcon.vue'
+
 const { t } = useI18n()
+const route = useRoute()
+const moreOpen = ref(false)
+
+const primary = [
+  { to: '/', label: 'nav.home', icon: 'home' },
+  { to: '/devices', label: 'nav.devices', icon: 'rm' },
+  { to: '/remotes', label: 'nav.remotes', icon: 'keys' },
+  { to: '/follow-me', label: 'nav.follow', icon: 'feel' },
+] as const
+
+const extra = [
+  { to: '/routines', label: 'nav.routines', icon: 'clock' },
+  { to: '/log', label: 'nav.log', icon: 'log' },
+  { to: '/settings', label: 'nav.settings', icon: 'more' },
+] as const
+
+const moreCurrent = computed(() => extra.some((item) => item.to === route.path))
 </script>
 
 <template>
-  <div class="app">
-    <RouterView />
-    <nav class="tabbar">
-      <RouterLink to="/">
-        {{ t('nav.home') }}
+  <div
+    class="shell"
+    :class="{ 'is-menu': moreOpen }"
+  >
+    <nav
+      class="dock"
+      :aria-label="t('app.title')"
+    >
+      <RouterLink
+        v-for="item in primary"
+        :key="item.to"
+        :to="item.to"
+      >
+        <NavIcon :name="item.icon" />
+        <span>{{ t(item.label) }}</span>
       </RouterLink>
-      <RouterLink to="/devices">
-        {{ t('nav.devices') }}
-      </RouterLink>
-      <RouterLink to="/remotes">
-        {{ t('nav.remotes') }}
-      </RouterLink>
-      <RouterLink to="/routines">
-        {{ t('nav.routines') }}
-      </RouterLink>
-      <RouterLink to="/follow-me">
-        {{ t('nav.follow') }}
-      </RouterLink>
-      <RouterLink to="/log">
-        {{ t('nav.log') }}
-      </RouterLink>
-      <RouterLink to="/settings">
-        {{ t('nav.settings') }}
+      <button
+        class="more-toggle"
+        :class="{ 'is-current': moreCurrent || moreOpen }"
+        type="button"
+        :aria-expanded="moreOpen"
+        @click="moreOpen = !moreOpen"
+      >
+        <NavIcon name="more" />
+        <span>{{ t('nav.more') }}</span>
+      </button>
+      <RouterLink
+        v-for="item in extra"
+        :key="item.to"
+        class="dock-extra"
+        :to="item.to"
+      >
+        <NavIcon :name="item.icon" />
+        <span>{{ t(item.label) }}</span>
       </RouterLink>
     </nav>
+    <button
+      v-if="moreOpen"
+      class="scrim"
+      type="button"
+      :aria-label="t('nav.dismiss')"
+      @click="moreOpen = false"
+    />
+    <div
+      v-if="moreOpen"
+      class="sheet"
+    >
+      <div class="sheet-head">
+        <h2>{{ t('nav.sheetTitle') }}</h2>
+        <button
+          class="btn btn-ghost"
+          type="button"
+          @click="moreOpen = false"
+        >
+          {{ t('nav.close') }}
+        </button>
+      </div>
+      <RouterLink
+        v-for="item in extra"
+        :key="item.to"
+        :to="item.to"
+        @click="moreOpen = false"
+      >
+        <NavIcon :name="item.icon" />
+        <span>{{ t(item.label) }}</span>
+      </RouterLink>
+    </div>
+    <div class="stage">
+      <RouterView />
+    </div>
   </div>
 </template>

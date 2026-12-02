@@ -118,81 +118,115 @@ async function toggle(profile: FollowProfile) {
 
 <template>
   <main class="screen">
-    <h1>{{ t('follow.title') }}</h1>
-    <p>{{ t('follow.help') }}</p>
+    <header class="page-head">
+      <h1>{{ t('follow.title') }}</h1>
+      <p class="help">
+        {{ t('follow.help') }}
+      </p>
+    </header>
     <p
       v-if="loading"
+      class="banner"
       role="status"
     >
       {{ t('common.loading') }}
     </p>
     <p
       v-if="errorKey"
+      class="banner banner-alert"
       role="alert"
     >
       {{ t(errorKey) }}
     </p>
-    <ul>
+    <h2 class="section-title">
+      {{ t('follow.profiles') }}
+    </h2>
+    <ul class="stack">
       <li
         v-for="profile in profiles"
         :key="profile.id"
+        class="card"
       >
-        <span>{{ profile.name }} · {{ t('follow.state') }} {{ stateFor(profile) }} · {{ profile.mode }}</span>
-        <button
-          type="button"
-          @click="toggle(profile)"
-        >
-          {{ profile.enabled ? t('common.disable') : t('common.enable') }}
-        </button>
+        <div class="card-head">
+          <div class="card-main">
+            <strong>{{ profile.name }}</strong>
+            <span class="meta">{{ t('follow.state') }} {{ stateFor(profile) }} · {{ profile.mode }}</span>
+          </div>
+          <button
+            class="btn"
+            type="button"
+            @click="toggle(profile)"
+          >
+            {{ profile.enabled ? t('common.disable') : t('common.enable') }}
+          </button>
+        </div>
       </li>
     </ul>
-    <p v-if="!loading && profiles.length === 0">
+    <p
+      v-if="!loading && profiles.length === 0"
+      class="empty"
+    >
       {{ t('common.empty') }}
     </p>
-    <form @submit.prevent="addSensor">
-      <label>
-        {{ t('follow.sensor') }}
+    <form
+      class="panel"
+      @submit.prevent="addSensor"
+    >
+      <h2>{{ t('follow.newSensor') }}</h2>
+      <label class="field">
+        <span>{{ t('follow.sensor') }}</span>
         <input
           v-model="sensorName"
           required
         >
       </label>
-      <button type="submit">
+      <button
+        class="btn btn-primary"
+        type="submit"
+      >
         {{ t('common.add') }}
       </button>
     </form>
-    <label>
-      {{ t('follow.sensor') }}
-      <select v-model="sensorId">
-        <option
-          v-for="sensor in sensors"
-          :key="sensor.id"
-          :value="sensor.id"
-        >
-          {{ sensor.name }}
-        </option>
-      </select>
-    </label>
-    <form @submit.prevent="saveReading">
-      <label>
-        {{ t('follow.temperature') }}
-        <input
-          v-model.number="temperature"
-          type="number"
-          step="0.1"
-          required
-        >
+    <section class="panel">
+      <h2>{{ t('follow.newReading') }}</h2>
+      <label class="field">
+        <span>{{ t('follow.chooseSensor') }}</span>
+        <select v-model="sensorId">
+          <option
+            v-for="sensor in sensors"
+            :key="sensor.id"
+            :value="sensor.id"
+          >
+            {{ sensor.name }}
+          </option>
+        </select>
       </label>
-      <button
-        type="submit"
-        :disabled="!sensorId"
-      >
-        {{ t('follow.reading') }}
-      </button>
-    </form>
-    <form @submit.prevent="addProfile">
-      <label>
-        {{ t('devices.title') }}
+      <form @submit.prevent="saveReading">
+        <label class="field">
+          <span>{{ t('follow.temperature') }}</span>
+          <input
+            v-model.number="temperature"
+            type="number"
+            step="0.1"
+            required
+          >
+        </label>
+        <button
+          class="btn"
+          type="submit"
+          :disabled="!sensorId"
+        >
+          {{ t('follow.reading') }}
+        </button>
+      </form>
+    </section>
+    <form
+      class="panel"
+      @submit.prevent="addProfile"
+    >
+      <h2>{{ t('follow.newProfile') }}</h2>
+      <label class="field">
+        <span>{{ t('devices.title') }}</span>
         <select
           v-model="deviceId"
           required
@@ -206,21 +240,24 @@ async function toggle(profile: FollowProfile) {
           </option>
         </select>
       </label>
-      <label>
-        {{ t('common.name') }}
+      <label class="field">
+        <span>{{ t('common.name') }}</span>
         <input
           v-model="profileName"
           required
         >
       </label>
-      <label>
-        {{ t('follow.frame') }}
+      <label class="field">
+        <span>{{ t('follow.frame') }}</span>
         <input
           v-model="frameHex"
           required
+          autocapitalize="off"
+          spellcheck="false"
         >
       </label>
       <button
+        class="btn btn-primary"
         type="submit"
         :disabled="!deviceId || !sensorId"
       >
