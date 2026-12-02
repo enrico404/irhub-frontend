@@ -1,35 +1,44 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
 
 import App from './App.vue'
 import { createAppI18n } from './i18n'
+import { createAppRouter } from './router'
 
 function mountApp() {
-  return mount(App, {
+  const router = createAppRouter(createMemoryHistory())
+  const wrapper = mount(App, {
     global: {
-      plugins: [createAppI18n()],
+      plugins: [createAppI18n(), createPinia(), router],
     },
   })
+  return { wrapper, router }
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  localStorage.clear()
 })
 
 describe('App', () => {
   it('shows the health status returned by the API', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
+      status: 200,
       json: async () => ({ status: 'ok' }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const wrapper = mountApp()
+    const { wrapper, router } = mountApp()
+    await router.isReady()
     await flushPromises()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/health')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/health')
     expect(wrapper.text()).toContain('Stato del servizio')
+    expect(wrapper.text()).toContain('Casa')
     expect(wrapper.get('[data-testid="health-status"]').text()).toBe('ok')
   })
 
@@ -45,19 +54,21 @@ describe('App', () => {
       ),
     )
 
-    const wrapper = mountApp()
+    const { wrapper, router } = mountApp()
+    await router.isReady()
 
     expect(wrapper.text()).toContain('Caricamento…')
     expect(wrapper.find('[data-testid="health-status"]').exists()).toBe(false)
 
-    resolveFetch({ ok: true, json: async () => ({ status: 'ok' }) } as Response)
+    resolveFetch({ ok: true, status: 200, json: async () => ({ status: 'ok' }) } as Response)
     await flushPromises()
   })
 
   it('shows an Italian error when the API cannot be reached', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
 
-    const wrapper = mountApp()
+    const { wrapper, router } = mountApp()
+    await router.isReady()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Servizio non raggiungibile')
@@ -69,11 +80,13 @@ describe('App', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: false,
+        status: 500,
         json: async () => ({}),
       }),
     )
 
-    const wrapper = mountApp()
+    const { wrapper, router } = mountApp()
+    await router.isReady()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Servizio non raggiungibile')
