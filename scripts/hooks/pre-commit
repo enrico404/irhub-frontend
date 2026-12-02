@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm is not available; install Node.js before committing." >&2
+  exit 1
+fi
+
+npm run lint
+npm test
