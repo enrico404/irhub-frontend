@@ -58,6 +58,12 @@
   box-sizing: border-box;
 }
 
+/* Set by zoom.ts only when the app runs from the home screen: no pinch, and no
+   double-tap zoom either. A browser tab keeps both. */
+html[data-zoom='locked'] {
+  touch-action: pan-x pan-y;
+}
+
 body {
   margin: 0;
   max-width: 100%;
@@ -1520,23 +1526,122 @@ form .btn-primary {
     );
 }
 
-.time-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
+.time-blocks {
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
-.time-chip {
-  display: inline-flex;
+/* One time of the day with its own actions: the beginning and the end differ. */
+.time-block {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.time-block-head {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The clock looks like the text it replaced, but a tap opens the exact picker. */
+.time-clock {
+  width: auto;
   min-height: 36px;
-  padding: 0 6px 0 12px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.time-clock:hover {
+  border-color: var(--line);
+  background: var(--field);
+}
+
+.time-clock:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.time-clock::-webkit-calendar-picker-indicator {
+  margin-left: 2px;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.time-badge {
+  padding: 2px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.time-copy {
+  min-height: 28px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.time-copy:hover {
+  color: var(--text);
+}
+
+.time-empty {
+  margin: 0;
+}
+
+.time-row {
+  margin-top: 12px;
+}
+
+.routine-plan {
+  gap: 6px;
+}
+
+.routine-plan li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+/* The time is the marker here: an arrow per action would blur the schedule. */
+.routine-plan li::before {
+  content: none;
+}
+
+.routine-plan-time {
+  color: var(--accent-text);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.routine-plan-actions {
+  color: var(--muted);
 }
 
 .time-remove {
@@ -1613,10 +1718,6 @@ form .btn-primary {
 .check-row input {
   width: 20px;
   height: 20px;
-}
-
-.shortcut {
-  justify-self: start;
 }
 
 select {

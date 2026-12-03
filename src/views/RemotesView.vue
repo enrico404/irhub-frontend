@@ -38,7 +38,7 @@ import {
   type TapoChild,
   type TapoHub,
 } from '../api'
-import { readMidea, readMideaFollowMe, withMideaTemp } from '../midea'
+import { readMidea, readMideaFollowMe, withMideaFan, withMideaTemp } from '../midea'
 import { useLiveRefresh } from '../live'
 
 const ROLES = ['power', 'heat', 'cool', 'off'] as const
@@ -55,7 +55,8 @@ const KEY_ROLES = [
   'off',
 ] as const
 const FAN_LEVELS = ['1', '2', '3', 'auto'] as const
-const MIN_TEMP = 16
+// Midea's table starts at 17, not 16: a lower target has no code to send.
+const MIN_TEMP = 17
 const MAX_TEMP = 30
 
 const { t, te } = useI18n()
@@ -520,11 +521,13 @@ async function bump(delta: number) {
   if (frame && deviceId.value) {
     if (!remoteId.value || busy.value) return
     const next = Math.min(30, Math.max(17, target.value + delta))
+    // The frame carries the fan too: keep the speed the user chose, or + would reset it.
+    const withFan = withMideaFan(frame, fanLevel.value)
     errorKey.value = ''
     noticeKey.value = ''
     busy.value = delta > 0 ? 'up' : 'down'
     try {
-      await sendRaw(deviceId.value, withMideaTemp(frame, next))
+      await sendRaw(deviceId.value, withMideaTemp(withFan, next))
       target.value = next
       await updateRemote(remoteId.value, { targetC: next })
       noticeKey.value = 'climate.sent'

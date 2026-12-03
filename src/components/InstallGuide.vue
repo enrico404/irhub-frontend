@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { installPlatform, runningInstalled, type InstallPlatform } from '../install'
+import { installPlatform, installedNow, type InstallPlatform } from '../install'
 import InstallGlyph from './InstallGlyph.vue'
 
 interface InstallPrompt extends Event {
@@ -32,8 +32,7 @@ function readPlatform(): void {
   const hint = props.platformHint ?? nav.userAgentData?.platform ?? ''
   const touches = props.touchPoints ?? nav.maxTouchPoints ?? 0
   platform.value = installPlatform(agent, hint, touches)
-  const media = window.matchMedia?.('(display-mode: standalone)')?.matches ?? false
-  installed.value = runningInstalled(media, Boolean(nav.standalone))
+  installed.value = installedNow()
   open.value =
     platform.value !== null && !installed.value && sessionStorage.getItem('irhub.install.closed') !== '1'
 }

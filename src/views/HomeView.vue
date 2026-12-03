@@ -116,6 +116,10 @@ useLiveRefresh(() => refresh(false))
         <span>Condizionatore</span>
         <strong>{{ t('nav.remotes') }}</strong>
       </RouterLink>
+      <RouterLink to="/routines">
+        <span>Orari</span>
+        <strong>{{ t('nav.routines') }}</strong>
+      </RouterLink>
       <RouterLink to="/keys">
         <span>TV e altro</span>
         <strong>{{ t('nav.keys') }}</strong>

@@ -56,6 +56,23 @@ export function withMideaTemp(frameHex: string, temp: number): string {
   return encodePulses(replaceBits(pulses, desired, extracted.zero, extracted.one))
 }
 
+/** Fan speed is the high nibble of the third byte; 3 is also what plain power carries. */
+export const FAN_NIBBLE: Record<string, number> = { auto: 0xb, '1': 0x9, '2': 0x5, '3': 0x3 }
+
+export function withMideaFan(frameHex: string, level: string): string {
+  const nibble = FAN_NIBBLE[level]
+  if (nibble === undefined) throw new Error('unsupported fan speed')
+  const pulses = decodePulses(frameHex)
+  const extracted = extractBits(pulses)
+  const bytes = bytesFromBits(extracted.bits)
+  if (!bytes) throw new Error('not a midea frame')
+  bytes[2] = (nibble << 4) | (bytes[2] & 0x0f)
+  bytes[3] = (~bytes[2]) & 0xff
+  const updated = bitsFromBytes(bytes)
+  const desired = extracted.bits.length >= 96 ? [...updated, ...updated] : updated
+  return encodePulses(replaceBits(pulses, desired, extracted.zero, extracted.one))
+}
+
 export function mideaSample(temp: number): string {
   const tempByte = (TEMP_NIBBLE[temp] << 4) | 0x0c
   const bytes = [0xb2, 0x4d, 0x3f, 0xc0, tempByte, (~tempByte) & 0xff]

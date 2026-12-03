@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { Choice, StepDraft } from '../routineForm'
+import type { Choice, ClimateFunction, StepDraft } from '../routineForm'
 
 const props = defineProps<{
   step: StepDraft
@@ -33,6 +33,14 @@ function setKind(value: StepDraft['kind']): void {
 
 function setRemote(value: string): void {
   emit('update', props.index, { remoteId: value, name: '' })
+}
+
+/** Switching to a learned key clears the button, so a stale name never rides along. */
+function setClimateFunction(value: ClimateFunction): void {
+  emit('update', props.index, {
+    climateFunction: value,
+    ...(value === 'button' ? { thenFollow: false } : { name: '' }),
+  })
 }
 </script>
 
@@ -151,34 +159,100 @@ function setRemote(value: string): void {
           </option>
         </select>
       </label>
+
       <label class="field">
-        <span>{{ t('routines.degrees') }}</span>
-        <input
-          :value="step.temperature"
-          type="number"
-          min="16"
-          max="30"
-          step="1"
-          @input="set('temperature', Number(($event.target as HTMLInputElement).value))"
+        <span>{{ t('routines.climateFunction') }}</span>
+        <select
+          :value="step.climateFunction"
+          @change="setClimateFunction(($event.target as HTMLSelectElement).value as ClimateFunction)"
         >
+          <option value="temperature">
+            {{ t('routines.climateDegrees') }}
+          </option>
+          <option value="step">
+            {{ t('routines.climateStep') }}
+          </option>
+          <option
+            value="button"
+            :disabled="remoteButtons.length === 0"
+          >
+            {{ remoteButtons.length === 0 ? t('routines.noClimateButton') : t('routines.climateButton') }}
+          </option>
+        </select>
       </label>
-      <label
-        v-if="profiles.length > 0"
-        class="check-row"
-      >
-        <input
-          :checked="step.thenFollow"
-          type="checkbox"
-          @change="set('thenFollow', ($event.target as HTMLInputElement).checked)"
+
+      <template v-if="step.climateFunction === 'button'">
+        <label class="field">
+          <span>{{ t('routines.button') }}</span>
+          <select
+            :value="step.name"
+            :disabled="remoteButtons.length === 0"
+            @change="set('name', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">
+              {{ !step.remoteId ? t('routines.chooseRemoteFirst') : remoteButtons.length ? t('routines.chooseButton') : t('routines.noButton') }}
+            </option>
+            <option
+              v-for="name in remoteButtons"
+              :key="name"
+              :value="name"
+            >
+              {{ name }}
+            </option>
+          </select>
+        </label>
+      </template>
+
+      <template v-else-if="step.climateFunction === 'step'">
+        <label class="field">
+          <span>{{ t('routines.climateStepDirection') }}</span>
+          <select
+            :value="String(step.deltaC)"
+            @change="set('deltaC', Number(($event.target as HTMLSelectElement).value) < 0 ? -1 : 1)"
+          >
+            <option value="1">
+              {{ t('routines.climateStepUp') }}
+            </option>
+            <option value="-1">
+              {{ t('routines.climateStepDown') }}
+            </option>
+          </select>
+        </label>
+        <p class="help">
+          {{ t('routines.climateStepHint') }}
+        </p>
+      </template>
+
+      <template v-else>
+        <label class="field">
+          <span>{{ t('routines.degrees') }}</span>
+          <input
+            :value="step.temperature"
+            type="number"
+            min="16"
+            max="30"
+            step="1"
+            @input="set('temperature', Number(($event.target as HTMLInputElement).value))"
+          >
+        </label>
+        <label
+          v-if="profiles.length > 0"
+          class="check-row"
         >
-        <span>{{ t('routines.thenFollow') }}</span>
-      </label>
-      <p
-        v-else
-        class="help"
-      >
-        {{ t('routines.thenFollowMissing') }}
-      </p>
+          <input
+            :checked="step.thenFollow"
+            type="checkbox"
+            @change="set('thenFollow', ($event.target as HTMLInputElement).checked)"
+          >
+          <span>{{ t('routines.thenFollow') }}</span>
+        </label>
+        <p
+          v-else
+          class="help"
+        >
+          {{ t('routines.thenFollowMissing') }}
+        </p>
+      </template>
     </template>
 
     <template v-else-if="step.kind === 'follow'">

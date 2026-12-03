@@ -31,8 +31,15 @@ function routine(overrides: Record<string, unknown> = {}) {
     name: 'Sera',
     enabled: true,
     timezone: 'Europe/Rome',
-    triggers: [{ id: 't1', weekdays: [0], hour: 21, minute: 30 }],
-    steps: [{ position: 0, type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+    triggers: [
+      {
+        id: 't1',
+        weekdays: [0],
+        hour: 21,
+        minute: 30,
+        steps: [{ position: 0, type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+      },
+    ],
     next_run_at: null,
     recent_runs: [],
     ...overrides,
@@ -72,47 +79,154 @@ function button(wrapper: ReturnType<typeof mount>, label: string) {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  // The scroll test defines it on the prototype: jsdom has no scrolling at all.
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   localStorage.clear()
 })
 
 describe('RoutinesView', () => {
-  it('saves two times and a climate action with the degrees', async () => {
+  it('saves a start and an end time with their own commands', async () => {
     const calls = world()
     const wrapper = mount(RoutinesView, { global: { plugins: [createAppI18n()] } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Nessuna programmazione'))
 
-    await wrapper.get('input').setValue('Mattina')
-    await wrapper.get('input[type="time"]').setValue('19:00')
+    await wrapper.get('input').setValue('Giornata')
+
+    // The first time: turn the climate on at 22 degrees with Follow Me.
+    const firstBlock = wrapper.get('[data-testid="time-block-0"]')
+    await firstBlock.get('select').setValue('climate')
+    await firstBlock.findAll('select')[1]!.setValue('rem')
+
+    // A second time: a different command, the button that turns it off.
+    await wrapper.get('.time-row input[type="time"]').setValue('19:00')
     const addTime = button(wrapper, 'Aggiungi')
     expect(addTime).toBeTruthy()
     await addTime!.trigger('click')
 
-    const climate = button(wrapper, '+ Clima')
-    expect(climate).toBeTruthy()
-    await climate!.trigger('click')
-
-    const rows = wrapper.findAll('fieldset.action-row')
-    expect(rows).toHaveLength(2)
-    await rows[0]!.get('[aria-label="Togli azione"]').trigger('click')
-    await flushPromises()
-
-    const last = wrapper.get('fieldset.action-row')
-    await last.get('select').setValue('climate')
-    const selects = last.findAll('select')
-    await selects[1]!.setValue('rem')
+    const secondBlock = wrapper.get('[data-testid="time-block-1"]')
+    expect(secondBlock.find('[data-testid="time-badge-1"]').text()).toBe('Fine')
+    expect(firstBlock.find('[data-testid="time-badge-0"]').text()).toBe('Inizio')
+    await secondBlock.get('select').setValue('remote')
+    const secondSelects = secondBlock.findAll('select')
+    await secondSelects[1]!.setValue('rem')
+    await secondSelects[2]!.setValue('off')
 
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     const posted = calls.find((call) => call.method === 'POST' && call.path === '/api/routines')
     expect(posted?.body).toMatchObject({
-      name: 'Mattina',
+      name: 'Giornata',
       triggers: [
-        { weekdays: [0, 1, 2, 3, 4], hour: 7, minute: 0 },
-        { weekdays: [0, 1, 2, 3, 4], hour: 19, minute: 0 },
+        {
+          weekdays: [0, 1, 2, 3, 4],
+          hour: 7,
+          minute: 0,
+          steps: [{ type: 'climate_temp', params: { remote_id: 'rem', temperature_c: 22 } }],
+        },
+        {
+          weekdays: [0, 1, 2, 3, 4],
+          hour: 19,
+          minute: 0,
+          steps: [{ type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+        },
       ],
-      steps: [{ type: 'climate_temp', params: { remote_id: 'rem', temperature_c: 22 } }],
-      missed_policy: 'skip',
+    })
+    wrapper.unmount()
+  })
+
+  it('moves a time by fifteen minutes with the steps and opens the exact picker from the clock', async () => {
+    const calls = world()
+    const wrapper = mount(RoutinesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Nessuna programmazione'))
+
+    const block = wrapper.get('[data-testid="time-block-0"]')
+    const clock = block.get('[data-testid="time-clock-0"]')
+    expect((clock.element as HTMLInputElement).value).toBe('07:00')
+
+    // The plus is the coarse move everybody expects: a quarter of an hour.
+    await block.get('[aria-label="Quindici minuti dopo"]').trigger('click')
+    expect((clock.element as HTMLInputElement).value).toBe('07:15')
+
+    await block.get('[aria-label="Quindici minuti prima"]').trigger('click')
+    await block.get('[aria-label="Quindici minuti prima"]').trigger('click')
+    expect((clock.element as HTMLInputElement).value).toBe('06:45')
+
+    // The clock itself is the precise choice: any minute, not only quarters.
+    await clock.setValue('08:37')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="time-clock-0"]').element as HTMLInputElement).value).toBe(
+      '08:37',
+    )
+
+    await wrapper.get('input').setValue('Precisa')
+    await wrapper.get('[data-testid="time-block-0"] select').setValue('wait')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const posted = calls.find((call) => call.method === 'POST' && call.path === '/api/routines')
+    expect(posted?.body).toMatchObject({ triggers: [{ hour: 8, minute: 37 }] })
+    wrapper.unmount()
+  })
+
+  it('goes back to the top after saving, where the routine just saved now is', async () => {
+    world()
+    const scrollIntoView = vi.fn()
+    // jsdom has no scrolling at all: record the calls instead of moving anything.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView,
+      configurable: true,
+      writable: true,
+    })
+    const wrapper = mount(RoutinesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Nessuna programmazione'))
+
+    await wrapper.get('input').setValue('Mattina')
+    // A wait alone is a complete action, so the save passes the checks.
+    await wrapper.get('[data-testid="time-block-0"] select').setValue('wait')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    // The confirmation and the saved card are at the top, not at the bottom of the form.
+    expect(wrapper.text()).toContain('Programmazione salvata')
+    expect(scrollIntoView.mock.contexts).toContain(wrapper.get('main').element)
+    wrapper.unmount()
+  })
+
+  it('lets the climate action send a learned key, so the end time can turn it off', async () => {
+    const calls = world()
+    const wrapper = mount(RoutinesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Nessuna programmazione'))
+
+    await wrapper.get('input').setValue('Notte')
+    const block = wrapper.get('[data-testid="time-block-0"]')
+    await block.get('select').setValue('climate')
+
+    const selects = block.findAll('select')
+    await selects[1]!.setValue('rem')
+
+    // The degrees are shown first; the function selector switches to a learned key.
+    expect(block.find('input[type="number"]').exists()).toBe(true)
+    const functionSelect = block.findAll('select')[2]!
+    await functionSelect.setValue('button')
+
+    expect(block.find('input[type="number"]').exists()).toBe(false)
+    const buttonSelect = block.findAll('select')[3]!
+    await buttonSelect.setValue('off')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const posted = calls.find((call) => call.method === 'POST' && call.path === '/api/routines')
+    expect(posted?.body).toMatchObject({
+      name: 'Notte',
+      triggers: [
+        {
+          hour: 7,
+          minute: 0,
+          steps: [{ type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+        },
+      ],
     })
     wrapper.unmount()
   })
@@ -136,14 +250,16 @@ describe('RoutinesView', () => {
     wrapper.unmount()
   })
 
-  it('keeps the degrees of the shortcut at 22 and says what to fix when nothing is learned', async () => {
+  it('says what to fix when nothing is learned and offers no shortcut button', async () => {
     world((path) => (path === '/api/remotes/rem/codes' ? ok([]) : undefined))
     const wrapper = mount(RoutinesView, { global: { plugins: [createAppI18n()] } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Nessuna programmazione'))
 
     expect(wrapper.text()).toContain('Nessun condizionatore con gradi automatici')
-    const shortcut = button(wrapper, 'Accendi il clima e attiva Segui')
-    expect(shortcut?.attributes('disabled')).toBeDefined()
+    // The shortcut that picked a conditioner on its own is gone for good.
+    expect(button(wrapper, 'Accendi il clima e attiva Segui')).toBeUndefined()
+    const climate = button(wrapper, '+ Clima')
+    expect(climate?.attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -269,8 +385,14 @@ describe('RoutinesView', () => {
     expect(put?.path).toBe('/api/routines/r1')
     expect(put?.body).toMatchObject({
       name: 'Notte',
-      triggers: [{ weekdays: [0], hour: 21, minute: 30 }],
-      steps: [{ type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+      triggers: [
+        {
+          weekdays: [0],
+          hour: 21,
+          minute: 30,
+          steps: [{ type: 'send_code_name', params: { remote_id: 'rem', name: 'off' } }],
+        },
+      ],
     })
     wrapper.unmount()
   })

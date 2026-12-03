@@ -14,12 +14,12 @@ const primary = [
   { to: '/', label: 'nav.home', icon: 'home' },
   { to: '/devices', label: 'nav.devices', icon: 'rm' },
   { to: '/remotes', label: 'nav.remotes', icon: 'climate' },
-  { to: '/keys', label: 'nav.keys', icon: 'keys' },
+  { to: '/routines', label: 'nav.routines', icon: 'clock' },
 ] as const
 
 const extra = [
   { to: '/log', label: 'nav.log', icon: 'log' },
-  { to: '/routines', label: 'nav.routines', icon: 'clock' },
+  { to: '/keys', label: 'nav.keys', icon: 'keys' },
   { to: '/settings', label: 'nav.settings', icon: 'more' },
 ] as const
 

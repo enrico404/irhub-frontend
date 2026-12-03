@@ -37,10 +37,12 @@ import {
   describeTimes,
   draftFrom,
   emptyStep,
+  emptyTime,
   outcomeKey,
   pad,
   profileChoices,
   remoteChoices,
+  timeLabel,
   type Choice,
   type StepDraft,
   type TimeDraft,
@@ -59,12 +61,12 @@ const codesByRemote = ref<Record<string, Code[]>>({})
 const confirmingId = ref('')
 const editingId = ref('')
 const composer = ref<HTMLElement | null>(null)
+const pageTop = ref<HTMLElement | null>(null)
 
 const name = ref('')
-const times = ref<TimeDraft[]>([{ hour: 7, minute: 0 }])
+const times = ref<TimeDraft[]>([emptyTime()])
 const nextTime = ref('19:00')
 const days = ref<number[]>([...WORKDAYS])
-const steps = ref<StepDraft[]>([emptyStep()])
 const recover = ref(false)
 
 const buttons = computed<Record<string, string[]>>(() => {
@@ -169,23 +171,124 @@ function addTime(value = nextTime.value) {
   const hour = Number(match[1])
   const minute = Number(match[2])
   if (times.value.some((time) => time.hour === hour && time.minute === minute)) return
-  times.value = [...times.value, { hour, minute }].sort(
+  times.value = sortTimes([...times.value, emptyTime(hour, minute)])
+}
+
+/** The earliest first, so "Inizio" and "Fine" always read top to bottom. */
+function sortTimes(list: TimeDraft[]): TimeDraft[] {
+  return [...list].sort(
     (left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute),
   )
 }
 
+/** Another copy of a time with the same actions: same on both ends is a common wish. */
+function duplicateTime(index: number) {
+  const time = times.value[index]
+  if (time === undefined) return
+  const total = (time.hour * 60 + time.minute + 60) % (24 * 60)
+  const hour = Math.floor(total / 60)
+  const minute = total % 60
+  if (times.value.some((other) => other.hour === hour && other.minute === minute)) return
+  times.value = sortTimes([
+    ...times.value,
+    { hour, minute, steps: time.steps.map((step) => ({ ...step })) },
+  ])
+}
+
 function shiftTime(index: number, delta: number) {
-  times.value = times.value
-    .map((time, position) => {
-      if (position !== index) return time
-      const total = (time.hour * 60 + time.minute + delta + 24 * 60) % (24 * 60)
-      return { hour: Math.floor(total / 60), minute: total % 60 }
-    })
-    .sort((left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute))
+  const time = times.value[index]
+  if (time === undefined) return
+  const total = (time.hour * 60 + time.minute + delta + 24 * 60) % (24 * 60)
+  moveTimeTo(index, Math.floor(total / 60), total % 60)
+}
+
+/** The clock is the precise choice: any minute of the day, not only quarters. */
+function setTimeFrom(index: number, event: Event) {
+  const input = event.target as HTMLInputElement | null
+  if (input === null) return
+  const time = times.value[index]
+  const match = /^(\d{1,2}):(\d{2})$/.exec(input.value)
+  if (time === undefined || match === null) {
+    // A half-typed clock is not a time: put back what the routine actually has.
+    if (time !== undefined) input.value = formatTime(time.hour, time.minute)
+    return
+  }
+  if (!moveTimeTo(index, Number(match[1]), Number(match[2]))) {
+    input.value = formatTime(time.hour, time.minute)
+  }
+}
+
+/** Moves a time's clock and keeps the actions; false when that time is already taken. */
+function moveTimeTo(index: number, hour: number, minute: number): boolean {
+  const taken = times.value.some(
+    (other, position) => position !== index && other.hour === hour && other.minute === minute,
+  )
+  if (taken) return false
+  // Moving a time keeps its actions: only the clock changes.
+  times.value = sortTimes(
+    times.value.map((other, position) => (position === index ? { ...other, hour, minute } : other)),
+  )
+  return true
+}
+
+/** A tap on the clock opens the native picker on a computer: there the segments only take typing. */
+function openPicker(event: MouseEvent) {
+  const input = event.currentTarget as HTMLInputElement | null
+  if (input === null || typeof input.showPicker !== 'function') return
+  // On a phone the tap already opens the picker; forcing it twice would close it again.
+  if (typeof window.matchMedia === 'function' && !window.matchMedia('(pointer: fine)').matches) return
+  try {
+    input.showPicker()
+  } catch {
+    // Already open, or the browser wants its own moment: the clock still takes typing.
+  }
 }
 
 function removeTime(index: number) {
   times.value = times.value.filter((_, position) => position !== index)
+}
+
+function addStepAt(index: number, kind: StepDraft['kind']) {
+  const time = times.value[index]
+  if (time === undefined) return
+  times.value = times.value.map((other, position) =>
+    position === index ? { ...other, steps: [...other.steps, emptyStep(kind)] } : other,
+  )
+}
+
+function removeStepAt(index: number, row: number) {
+  const time = times.value[index]
+  if (time === undefined) return
+  times.value = times.value.map((other, position) =>
+    position === index
+      ? { ...other, steps: other.steps.filter((_, at) => at !== row) }
+      : other,
+  )
+}
+
+function moveStepAt(index: number, row: number, delta: number) {
+  const time = times.value[index]
+  if (time === undefined) return
+  const target = row + delta
+  if (target < 0 || target >= time.steps.length) return
+  const steps = [...time.steps]
+  const moved = steps[row]!
+  steps.splice(row, 1)
+  steps.splice(target, 0, moved)
+  times.value = times.value.map((other, position) =>
+    position === index ? { ...other, steps } : other,
+  )
+}
+
+function updateStepAt(index: number, row: number, patch: Partial<StepDraft>) {
+  times.value = times.value.map((time, position) =>
+    position === index
+      ? {
+          ...time,
+          steps: time.steps.map((step, at) => (at === row ? { ...step, ...patch } : step)),
+        }
+      : time,
+  )
 }
 
 function toggleDay(day: number) {
@@ -198,55 +301,21 @@ function chooseDays(preset: readonly number[]) {
   days.value = [...preset]
 }
 
-function addStep(kind: StepDraft['kind']) {
-  steps.value = [...steps.value, emptyStep(kind)]
-}
-
-function removeStep(index: number) {
-  steps.value = steps.value.filter((_, position) => position !== index)
-}
-
-function moveStep(index: number, delta: number) {
-  const target = index + delta
-  if (target < 0 || target >= steps.value.length) return
-  const next = [...steps.value]
-  const moved = next[index]!
-  next.splice(index, 1)
-  next.splice(target, 0, moved)
-  steps.value = next
-}
-
-function updateStep(index: number, patch: Partial<StepDraft>) {
-  steps.value = steps.value.map((step, position) =>
-    position === index ? { ...step, ...patch } : step,
-  )
-}
-
-function followFor(deviceId: string): string | null {
-  return profiles.value.find((profile) => profile.device_id === deviceId)?.id ?? null
-}
-
-function addShortcut() {
-  const existing = steps.value.find((step) => step.kind === 'climate' && step.remoteId)
-  const target = existing ?? emptyStep('climate')
-  if (!existing) {
-    target.remoteId = climateOptions.value[0]?.id ?? ''
-    steps.value = [...steps.value, target]
-  }
-  target.thenFollow = Boolean(followFor(remoteDevice.value[target.remoteId] ?? ''))
-  noticeKey.value = 'routines.shortcutAdded'
-}
-
-function summary(routine: Routine): string[] {
+/** One line per time of the day, so the card reads as a schedule and not a pile. */
+function summary(routine: Routine): { time: string; actions: string[] }[] {
   const names = { remotes: remoteNames.value, profiles: profileNames.value }
-  return routine.steps.map((step) => describeStep(step, names))
+  return [...routine.triggers]
+    .sort((left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute))
+    .map((trigger) => ({
+      time: formatTime(trigger.hour, trigger.minute),
+      actions: (trigger.steps ?? []).map((step) => describeStep(step, names)),
+    }))
 }
 
 function resetComposer() {
   name.value = ''
-  times.value = [{ hour: 7, minute: 0 }]
+  times.value = [emptyTime()]
   days.value = [...WORKDAYS]
-  steps.value = [emptyStep()]
   recover.value = false
   editingId.value = ''
 }
@@ -256,12 +325,17 @@ async function focusComposer() {
   composer.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
 }
 
+/** Back to the top, where the confirmation and the routine just saved now are. */
+async function focusPageTop() {
+  await nextTick()
+  pageTop.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
 function startEdit(routine: Routine) {
-  const draft = draftFrom(routine)
+  const draft = draftFrom(routine, mideaRemotes.value)
   name.value = draft.name
   times.value = draft.times
   days.value = draft.days
-  steps.value = draft.steps
   recover.value = draft.recover
   editingId.value = routine.id
   errorKey.value = ''
@@ -283,7 +357,6 @@ async function save() {
     name: name.value,
     times: times.value,
     days: days.value,
-    steps: steps.value,
     recover: recover.value,
     profileDevice: profileDevice.value,
     remoteDevice: remoteDevice.value,
@@ -299,6 +372,8 @@ async function save() {
     noticeKey.value = editingId.value ? 'routines.updated' : 'routines.saved'
     resetComposer()
     await reload()
+    // Back to the top: the confirmation and the saved routine are up there, not at the form.
+    void focusPageTop()
   } catch (error) {
     showError(error)
   } finally {
@@ -338,7 +413,10 @@ function formatTime(hour: number, minute: number): string {
 </script>
 
 <template>
-  <main class="screen">
+  <main
+    ref="pageTop"
+    class="screen"
+  >
     <header class="page-head">
       <p class="eyebrow">
         {{ t('app.eyebrow') }}
@@ -438,13 +516,14 @@ function formatTime(hour: number, minute: number): string {
 
           <ul
             v-if="summary(routine).length"
-            class="routine-actions"
+            class="routine-actions routine-plan"
           >
             <li
               v-for="line in summary(routine)"
-              :key="line"
+              :key="line.time"
             >
-              {{ line }}
+              <span class="routine-plan-time">{{ line.time }}</span>
+              <span class="routine-plan-actions">{{ line.actions.join(' · ') || t('routines.timeNeedsAction') }}</span>
             </li>
           </ul>
 
@@ -530,42 +609,129 @@ function formatTime(hour: number, minute: number): string {
 
         <fieldset class="group">
           <legend>{{ t('routines.when') }}</legend>
-          <div
-            v-if="times.length"
-            class="time-list"
-          >
-            <span
+          <p class="help">
+            {{ t('routines.timeHint') }}
+          </p>
+          <ul class="stack time-blocks">
+            <li
               v-for="(time, index) in times"
-              :key="`${time.hour}:${time.minute}`"
-              class="time-chip"
+              :key="`block-${index}`"
+              class="time-block"
+              :data-testid="`time-block-${index}`"
             >
-              <button
-                class="time-step"
-                type="button"
-                :aria-label="t('routines.timeEarlier')"
-                @click="shiftTime(index, -15)"
+              <div class="time-block-head">
+                <span
+                  v-if="timeLabel(times, index)"
+                  class="time-badge"
+                  :data-testid="`time-badge-${index}`"
+                >
+                  {{ t(`routines.${timeLabel(times, index)}`) }}
+                </span>
+                <button
+                  class="time-step"
+                  type="button"
+                  :aria-label="t('routines.timeEarlier')"
+                  @click="shiftTime(index, -15)"
+                >
+                  −
+                </button>
+                <input
+                  class="time-clock"
+                  type="time"
+                  :value="formatTime(time.hour, time.minute)"
+                  :aria-label="t('routines.timeExact')"
+                  :data-testid="`time-clock-${index}`"
+                  @click="openPicker"
+                  @change="setTimeFrom(index, $event)"
+                >
+                <button
+                  class="time-step"
+                  type="button"
+                  :aria-label="t('routines.timeLater')"
+                  @click="shiftTime(index, 15)"
+                >
+                  +
+                </button>
+                <button
+                  class="time-copy"
+                  type="button"
+                  :aria-label="t('routines.duplicateTime')"
+                  @click="duplicateTime(index)"
+                >
+                  {{ t('routines.duplicate') }}
+                </button>
+                <button
+                  v-if="times.length > 1"
+                  class="time-remove"
+                  type="button"
+                  :aria-label="t('routines.removeTime')"
+                  @click="removeTime(index)"
+                >
+                  ×
+                </button>
+              </div>
+
+              <ul class="stack action-list">
+                <li
+                  v-for="(step, row) in time.steps"
+                  :key="row"
+                >
+                  <RoutineActionRow
+                    :step="step"
+                    :remotes="remoteOptions"
+                    :buttons="buttons"
+                    :climates="climateOptions"
+                    :profiles="profileOptions"
+                    :index="row"
+                    :movable="time.steps.length > 1"
+                    @update="(at, patch) => updateStepAt(index, at, patch)"
+                    @remove="(at) => removeStepAt(index, at)"
+                    @move="(at, delta) => moveStepAt(index, at, delta)"
+                  />
+                </li>
+              </ul>
+
+              <p
+                v-if="time.steps.length === 0"
+                class="help time-empty"
               >
-                −
-              </button>
-              <strong>{{ formatTime(time.hour, time.minute) }}</strong>
-              <button
-                class="time-step"
-                type="button"
-                :aria-label="t('routines.timeLater')"
-                @click="shiftTime(index, 15)"
-              >
-                +
-              </button>
-              <button
-                class="time-remove"
-                type="button"
-                :aria-label="t('routines.removeTime')"
-                @click="removeTime(index)"
-              >
-                ×
-              </button>
-            </span>
-          </div>
+                {{ t('routines.timeNeedsAction') }}
+              </p>
+
+              <div class="chips">
+                <button
+                  class="chip chip-button"
+                  type="button"
+                  @click="addStepAt(index, 'remote')"
+                >
+                  + {{ t('routines.kindRemote') }}
+                </button>
+                <button
+                  class="chip chip-button"
+                  type="button"
+                  :disabled="!canAddClimate"
+                  @click="addStepAt(index, 'climate')"
+                >
+                  + {{ t('routines.kindClimate') }}
+                </button>
+                <button
+                  class="chip chip-button"
+                  type="button"
+                  :disabled="profileOptions.length === 0"
+                  @click="addStepAt(index, 'follow')"
+                >
+                  + {{ t('routines.kindFollow') }}
+                </button>
+                <button
+                  class="chip chip-button"
+                  type="button"
+                  @click="addStepAt(index, 'wait')"
+                >
+                  + {{ t('routines.kindWait') }}
+                </button>
+              </div>
+            </li>
+          </ul>
           <div class="time-row">
             <label class="field">
               <span>{{ t('routines.addTime') }}</span>
@@ -582,8 +748,11 @@ function formatTime(hour: number, minute: number): string {
               {{ t('common.add') }}
             </button>
           </div>
-          <p class="help">
-            {{ t('routines.timeHint') }}
+          <p
+            v-if="!canAddClimate"
+            class="help"
+          >
+            {{ t('routines.noClimate') }}
           </p>
         </fieldset>
 
@@ -625,78 +794,6 @@ function formatTime(hour: number, minute: number): string {
               {{ t('routines.weekend') }}
             </button>
           </div>
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>{{ t('routines.actions') }}</legend>
-          <p class="help">
-            {{ t('routines.actionsHint') }}
-          </p>
-          <ul class="stack action-list">
-            <li
-              v-for="(step, index) in steps"
-              :key="index"
-            >
-              <RoutineActionRow
-                :step="step"
-                :remotes="remoteOptions"
-                :buttons="buttons"
-                :climates="climateOptions"
-                :profiles="profileOptions"
-                :index="index"
-                :movable="steps.length > 1"
-                @update="updateStep"
-                @remove="removeStep"
-                @move="moveStep"
-              />
-            </li>
-          </ul>
-          <div class="chips">
-            <button
-              class="chip chip-button"
-              type="button"
-              @click="addStep('remote')"
-            >
-              + {{ t('routines.kindRemote') }}
-            </button>
-            <button
-              class="chip chip-button"
-              type="button"
-              :disabled="!canAddClimate"
-              @click="addStep('climate')"
-            >
-              + {{ t('routines.kindClimate') }}
-            </button>
-            <button
-              class="chip chip-button"
-              type="button"
-              :disabled="profileOptions.length === 0"
-              @click="addStep('follow')"
-            >
-              + {{ t('routines.kindFollow') }}
-            </button>
-            <button
-              class="chip chip-button"
-              type="button"
-              @click="addStep('wait')"
-            >
-              + {{ t('routines.kindWait') }}
-            </button>
-          </div>
-          <button
-            class="btn btn-primary shortcut"
-            type="button"
-            :disabled="!canAddClimate"
-            @click="addShortcut"
-          >
-            {{ t('routines.shortcut') }}
-          </button>
-          <p
-            v-if="!canAddClimate"
-            class="help"
-          >
-            {{ t('routines.noClimate') }}
-          </p>
         </fieldset>
 
         <fieldset class="group">

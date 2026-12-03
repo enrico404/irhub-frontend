@@ -10,17 +10,30 @@ export interface Choice {
 export interface StepDraft {
   kind: ActionKind
   remoteId: string
+  /** Which command of the air conditioner: a temperature, or a learned button. */
+  climateFunction: ClimateFunction
   name: string
   temperature: number
+  /** Which way a relative step moves: +1 or -1 degree from where the AC is now. */
+  deltaC: 1 | -1
   thenFollow: boolean
   profileId: string
   followOn: boolean
   seconds: number
 }
 
+/** `temperature` writes the degrees into the Midea frame; `button` sends a learned key. */
+export type ClimateFunction = 'temperature' | 'step' | 'button'
+
 export interface TimeDraft {
   hour: number
   minute: number
+  steps: StepDraft[]
+}
+
+/** A time with the actions it sends; the beginning and the end differ. */
+export function emptyTime(hour = 7, minute = 0): TimeDraft {
+  return { hour, minute, steps: [emptyStep()] }
 }
 
 /** The order used everywhere: Monday first, as the backend stores weekdays. */
@@ -34,8 +47,10 @@ export function emptyStep(kind: ActionKind = 'remote'): StepDraft {
   return {
     kind,
     remoteId: '',
+    climateFunction: 'temperature',
     name: '',
     temperature: 22,
+    deltaC: 1,
     thenFollow: false,
     profileId: '',
     followOn: true,
@@ -76,8 +91,12 @@ export function profileChoices(
 
 export interface Payload {
   name: string
-  triggers: { weekdays: number[]; hour: number; minute: number }[]
-  steps: { type: string; params: Record<string, unknown> }[]
+  triggers: {
+    weekdays: number[]
+    hour: number
+    minute: number
+    steps: { type: string; params: Record<string, unknown> }[]
+  }[]
   recoverWithinMinutes: number | null
 }
 
@@ -88,36 +107,63 @@ export type Problem =
   | 'needAction'
   | 'needRemote'
   | 'needClimate'
+  | 'needClimateButton'
   | 'needFollow'
+
+/** The actions of one time, as the request carries them. */
+type WireStep = { type: string; params: Record<string, unknown> }
 
 /**
  * Build the request body. Returns the first problem a person can fix, so the screen can
- * say what is missing instead of saving a routine that does nothing at seven.
+ * say what is missing instead of saving a time that does nothing at seven.
  */
 export function buildPayload(input: {
   name: string
   times: TimeDraft[]
   days: number[]
-  steps: StepDraft[]
   recover: boolean
   profileDevice: Record<string, string>
   remoteDevice: Record<string, string>
 }): { payload: Payload } | { problem: Problem } {
   const name = input.name.trim()
   if (!name) return { problem: 'needName' }
-  const times = input.times
-    .filter((time) => Number.isFinite(time.hour) && Number.isFinite(time.minute))
-    .map((time) => ({
+  const times = input.times.filter(
+    (time) => Number.isFinite(time.hour) && Number.isFinite(time.minute),
+  )
+  if (times.length === 0) return { problem: 'needTime' }
+  if (input.days.length === 0) return { problem: 'needDay' }
+  // Every time carries its own actions: one left empty is a mistake to fix now.
+  if (times.some((time) => time.steps.length === 0)) return { problem: 'needAction' }
+
+  const triggers: Payload['triggers'] = []
+  for (const time of times) {
+    const actions = actionsOf(time.steps, input.profileDevice, input.remoteDevice)
+    if ('problem' in actions) return actions
+    triggers.push({
       weekdays: [...input.days].sort((left, right) => left - right),
       hour: Number(time.hour),
       minute: Number(time.minute),
-    }))
-  if (times.length === 0) return { problem: 'needTime' }
-  if (input.days.length === 0) return { problem: 'needDay' }
-  if (input.steps.length === 0) return { problem: 'needAction' }
+      steps: actions.steps,
+    })
+  }
 
-  const steps: { type: string; params: Record<string, unknown> }[] = []
-  for (const step of input.steps) {
+  return {
+    payload: {
+      name,
+      triggers,
+      recoverWithinMinutes: input.recover ? 15 : null,
+    },
+  }
+}
+
+/** Turns the rows of one time into the steps the backend runs, in order. */
+function actionsOf(
+  rows: StepDraft[],
+  profileDevice: Record<string, string>,
+  remoteDevice: Record<string, string>,
+): { steps: WireStep[] } | { problem: Problem } {
+  const steps: WireStep[] = []
+  for (const step of rows) {
     if (step.kind === 'remote') {
       if (!step.remoteId || !step.name.trim()) return { problem: 'needRemote' }
       steps.push({
@@ -128,13 +174,31 @@ export function buildPayload(input: {
     }
     if (step.kind === 'climate') {
       if (!step.remoteId) return { problem: 'needClimate' }
+      if (step.climateFunction === 'button') {
+        // A learned key of the air conditioner: off, fan, swing, whatever was learned.
+        if (!step.name.trim()) return { problem: 'needClimateButton' }
+        steps.push({
+          type: 'send_code_name',
+          params: { remote_id: step.remoteId, name: step.name.trim() },
+        })
+        continue
+      }
+      if (step.climateFunction === 'step') {
+        // "One degree up" is relative: the backend reads the target from the remote,
+        // so the learned button's own temperature never leaks into the routine.
+        steps.push({
+          type: 'climate_step',
+          params: { remote_id: step.remoteId, delta_c: step.deltaC },
+        })
+        continue
+      }
       const temperature = Math.min(MAX_TEMP, Math.max(MIN_TEMP, Math.round(step.temperature)))
       steps.push({
         type: 'climate_temp',
         params: { remote_id: step.remoteId, temperature_c: temperature },
       })
       if (step.thenFollow) {
-        const profile = profileForDevice(step.remoteId, input.remoteDevice, input.profileDevice)
+        const profile = profileForDevice(step.remoteId, remoteDevice, profileDevice)
         if (!profile) return { problem: 'needFollow' }
         steps.push({ type: 'follow_me_enable', params: { profile_id: profile } })
       }
@@ -151,14 +215,7 @@ export function buildPayload(input: {
     steps.push({ type: 'wait', params: { seconds: Math.max(1, Math.round(step.seconds)) } })
   }
 
-  return {
-    payload: {
-      name,
-      triggers: times,
-      steps,
-      recoverWithinMinutes: input.recover ? 15 : null,
-    },
-  }
+  return { steps }
 }
 
 /** The profile that follows the device of this remote, if there is exactly one. */
@@ -186,6 +243,11 @@ export function describeStep(
     const remote = names.remotes[String(step.params['remote_id'])] ?? '?'
     return `${remote} a ${String(step.params['temperature_c'])}°`
   }
+  if (step.type === 'climate_step') {
+    const remote = names.remotes[String(step.params['remote_id'])] ?? '?'
+    const delta = Number(step.params['delta_c']) < 0 ? '−1°' : '+1°'
+    return `${remote} ${delta}`
+  }
   if (step.type === 'follow_me_enable') {
     return `Segui attivo: ${names.profiles[String(step.params['profile_id'])] ?? '?'}`
   }
@@ -204,40 +266,64 @@ export function describeStep(
 }
 
 /** Fills the composer back from a saved routine, so it can be changed instead of retyped. */
-export function draftFrom(routine: Routine): {
+export function draftFrom(
+  routine: Routine,
+  climateRemotes: Set<string> = new Set(),
+): {
   name: string
   times: TimeDraft[]
   days: number[]
-  steps: StepDraft[]
   recover: boolean
 } {
+  const days = daysOf(routine)
   const times = routine.triggers
-    .map((trigger) => ({ hour: trigger.hour, minute: trigger.minute }))
+    .map((trigger) => ({
+      hour: trigger.hour,
+      minute: trigger.minute,
+      steps: stepsFrom(trigger.steps ?? [], climateRemotes),
+    }))
     .sort((left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute))
   return {
     name: routine.name,
-    times: times.length > 0 ? times : [{ hour: 7, minute: 0 }],
-    days: daysOf(routine),
-    steps: stepsFrom(routine.steps),
+    times: times.length > 0 ? times : [emptyTime()],
+    days,
     recover: routine.recover_within_minutes !== null && routine.recover_within_minutes !== undefined,
   }
 }
 
-function stepsFrom(saved: RoutineStep[]): StepDraft[] {
+/** The actions of one time, read back into the rows the composer shows. */
+export function stepsFrom(saved: RoutineStep[], climateRemotes: Set<string> = new Set()): StepDraft[] {
   const drafts: StepDraft[] = []
   for (const step of saved) {
     const params = step.params
     if (step.type === 'send_code_name') {
+      const remoteId = String(params['remote_id'] ?? '')
+      const name = String(params['name'] ?? '')
       const draft = emptyStep('remote')
-      draft.remoteId = String(params['remote_id'] ?? '')
-      draft.name = String(params['name'] ?? '')
+      draft.remoteId = remoteId
+      draft.name = name
+      // A key of an air conditioner goes back into the climate row it came from,
+      // or editing the routine would move it to another kind of action.
+      if (climateRemotes.has(remoteId)) {
+        draft.kind = 'climate'
+        draft.climateFunction = 'button'
+      }
       drafts.push(draft)
       continue
     }
     if (step.type === 'climate_temp') {
       const draft = emptyStep('climate')
+      draft.climateFunction = 'temperature'
       draft.remoteId = String(params['remote_id'] ?? '')
       draft.temperature = Number(params['temperature_c'] ?? 22)
+      drafts.push(draft)
+      continue
+    }
+    if (step.type === 'climate_step') {
+      const draft = emptyStep('climate')
+      draft.climateFunction = 'step'
+      draft.remoteId = String(params['remote_id'] ?? '')
+      draft.deltaC = Number(params['delta_c'] ?? 1) < 0 ? -1 : 1
       drafts.push(draft)
       continue
     }
@@ -348,4 +434,21 @@ export function describeTimes(routine: Routine): string {
   return routine.triggers
     .map((trigger) => `${pad(trigger.hour)}:${pad(trigger.minute)}`)
     .join(' · ')
+}
+
+/**
+ * "start" on the earliest time of the day, "end" on the latest, "" in between.
+ * A single time is just a time: calling it both would be a lie.
+ */
+export function timeLabel(times: { hour: number; minute: number }[], index: number): string {
+  if (times.length < 2) return ''
+  const minutes = times.map((time) => time.hour * 60 + time.minute)
+  const value = minutes[index]
+  if (value === undefined) return ''
+  const lowest = Math.min(...minutes)
+  const highest = Math.max(...minutes)
+  if (lowest === highest) return ''
+  if (value === lowest) return 'start'
+  if (value === highest) return 'end'
+  return ''
 }

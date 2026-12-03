@@ -74,12 +74,21 @@ export interface RoutineTrigger {
   weekdays: number[]
   hour: number
   minute: number
+  steps: RoutineStep[]
 }
 
 export interface RoutineStep {
   position?: number
   type: string
   params: Record<string, unknown>
+}
+
+/** A time and the actions it sends: the beginning and the end differ. */
+export interface TriggerInput {
+  weekdays: number[]
+  hour: number
+  minute: number
+  steps: { type: string; params: Record<string, unknown> }[]
 }
 
 export interface RoutineRun {
@@ -97,7 +106,6 @@ export interface Routine {
   missed_policy?: string
   recover_within_minutes?: number | null
   triggers: RoutineTrigger[]
-  steps: RoutineStep[]
   next_run_at: string | null
   recent_runs: RoutineRun[]
 }
@@ -261,8 +269,7 @@ export function listRoutines(): Promise<Routine[]> {
 
 export function createRoutine(input: {
   name: string
-  triggers: { weekdays: number[]; hour: number; minute: number }[]
-  steps: { type: string; params: Record<string, unknown> }[]
+  triggers: TriggerInput[]
   recoverWithinMinutes?: number | null
 }): Promise<Routine> {
   return request('/api/routines', {
@@ -275,8 +282,7 @@ export function replaceRoutine(
   id: string,
   input: {
     name: string
-    triggers: { weekdays: number[]; hour: number; minute: number }[]
-    steps: { type: string; params: Record<string, unknown> }[]
+    triggers: TriggerInput[]
     recoverWithinMinutes?: number | null
   },
 ): Promise<Routine> {
@@ -288,8 +294,7 @@ export function replaceRoutine(
 
 function routineBody(input: {
   name: string
-  triggers: { weekdays: number[]; hour: number; minute: number }[]
-  steps: { type: string; params: Record<string, unknown> }[]
+  triggers: TriggerInput[]
   recoverWithinMinutes?: number | null
 }): Record<string, unknown> {
   const recover = input.recoverWithinMinutes ?? null
@@ -299,7 +304,6 @@ function routineBody(input: {
     missed_policy: recover === null ? 'skip' : 'recover',
     recover_within_minutes: recover,
     triggers: input.triggers,
-    steps: input.steps,
   }
 }
 
