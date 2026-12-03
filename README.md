@@ -89,6 +89,14 @@ che Android non ritaglia.
 python scripts/make_icons.py
 ```
 
+Dopo un ridisegno, la scorciatoia già presente in Home continua a mostrare l'icona
+vecchia: il launcher la copia una volta sola, quando la crei. Va rimossa e riaggiunta.
+Per non farla restare appesa alla cache, la build rinomina ogni icona in `dist/`
+aggiungendo un digest del contenuto, per esempio `icon-192.22471d62.png`, e riscrive
+`index.html` e il manifest di conseguenza (`scripts/versionIcons.ts`). Il backend serve
+quei nomi con `Cache-Control: immutable`, mentre `index.html`, `sw.js` e il manifest
+restano `no-cache`: una icona nuova ha sempre un URL che nessuno ha ancora visto.
+
 ## Come parla col backend
 
 Tutte le chiamate passano da `api.ts`, che aggiunge il token, traduce gli errori in
