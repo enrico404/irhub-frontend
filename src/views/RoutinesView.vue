@@ -1,24 +1,142 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { ApiError, createRoutine, deleteRoutine, listRoutines, type Routine } from '../api'
+import {
+  ApiError,
+  createRoutine,
+  deleteRoutine,
+  listCodes,
+  listDevices,
+  listProfiles,
+  listRemotes,
+  listRoutines,
+  replaceRoutine,
+  setRoutineEnabled,
+  type Code,
+  type Device,
+  type FollowProfile,
+  type Remote,
+  type Routine,
+} from '../api'
+import { readMidea, readMideaFollowMe } from '../midea'
+import { useLiveRefresh } from '../live'
+import RoutineActionRow from '../components/RoutineActionRow.vue'
+import {
+  WEEKDAYS,
+  WEEKEND,
+  WORKDAYS,
+  buildPayload,
+  buttonsOf,
+  climateChoices,
+  daysOf,
+  describeAgo,
+  describeDays,
+  describeMoment,
+  describeStep,
+  describeTimes,
+  draftFrom,
+  emptyStep,
+  outcomeKey,
+  pad,
+  profileChoices,
+  remoteChoices,
+  type Choice,
+  type StepDraft,
+  type TimeDraft,
+} from '../routineForm'
 
 const { t, te } = useI18n()
 const loading = ref(true)
+const saving = ref(false)
 const errorKey = ref('')
+const noticeKey = ref('')
 const routines = ref<Routine[]>([])
-const name = ref('')
-const hour = ref(12)
-const minute = ref(0)
-const codeId = ref('')
-const days = ref<number[]>([0, 1, 2, 3, 4])
-const weekdayNumbers = [0, 1, 2, 3, 4, 5, 6]
+const devices = ref<Device[]>([])
+const remotes = ref<Remote[]>([])
+const profiles = ref<FollowProfile[]>([])
+const codesByRemote = ref<Record<string, Code[]>>({})
 const confirmingId = ref('')
+const editingId = ref('')
+const composer = ref<HTMLElement | null>(null)
+
+const name = ref('')
+const times = ref<TimeDraft[]>([{ hour: 7, minute: 0 }])
+const nextTime = ref('19:00')
+const days = ref<number[]>([...WORKDAYS])
+const steps = ref<StepDraft[]>([emptyStep()])
+const recover = ref(false)
+
+const buttons = computed<Record<string, string[]>>(() => {
+  const result: Record<string, string[]> = {}
+  for (const [remoteId, codes] of Object.entries(codesByRemote.value)) {
+    result[remoteId] = buttonsOf(codes)
+  }
+  return result
+})
+
+const mideaRemotes = computed(() => {
+  const found = new Set<string>()
+  for (const [remoteId, codes] of Object.entries(codesByRemote.value)) {
+    if (codes.some((code) => readMidea(code.frame_hex) || readMideaFollowMe(code.frame_hex))) {
+      found.add(remoteId)
+    }
+  }
+  return found
+})
+
+const remoteOptions = computed(() => remoteChoices(remotes.value))
+const climateOptions = computed(() => climateChoices(remotes.value, mideaRemotes.value))
+const profileOptions = computed<Choice[]>(() =>
+  profileChoices(
+    profiles.value,
+    Object.fromEntries(devices.value.map((device) => [device.id, device.name])),
+  ),
+)
+const profileDevice = computed<Record<string, string>>(() =>
+  Object.fromEntries(profiles.value.map((profile) => [profile.id, profile.device_id])),
+)
+const remoteDevice = computed<Record<string, string>>(() =>
+  Object.fromEntries(remotes.value.map((remote) => [remote.id, remote.device_id])),
+)
+const remoteNames = computed<Record<string, string>>(() =>
+  Object.fromEntries(remotes.value.map((remote) => [remote.id, remote.name])),
+)
+const profileNames = computed<Record<string, string>>(() =>
+  Object.fromEntries(profiles.value.map((profile) => [profile.id, profile.name])),
+)
+const canAddClimate = computed(() => climateOptions.value.length > 0)
+const editing = computed(() => editingId.value !== '')
+
+/** Soonest first, switched-off routines last, so the list reads like a day. */
+const ordered = computed(() =>
+  [...routines.value].sort((left, right) => {
+    if (left.enabled !== right.enabled) return left.enabled ? -1 : 1
+    const leftAt = left.next_run_at ? new Date(left.next_run_at).getTime() : Number.MAX_SAFE_INTEGER
+    const rightAt = right.next_run_at ? new Date(right.next_run_at).getTime() : Number.MAX_SAFE_INTEGER
+    if (leftAt !== rightAt) return leftAt - rightAt
+    return left.name.localeCompare(right.name, 'it')
+  }),
+)
+
+const soonest = computed(() => ordered.value.find((routine) => routine.enabled) ?? null)
 
 function showError(error: unknown) {
+  noticeKey.value = ''
   if (error instanceof ApiError && te(error.translationKey)) errorKey.value = error.translationKey
   else errorKey.value = 'errors.generic'
+}
+
+async function loadCodes() {
+  const loaded: Record<string, Code[]> = {}
+  for (const remote of remotes.value) {
+    try {
+      loaded[remote.id] = await listCodes(remote.id)
+    } catch {
+      loaded[remote.id] = []
+    }
+  }
+  codesByRemote.value = loaded
 }
 
 async function reload() {
@@ -27,6 +145,12 @@ async function reload() {
 
 onMounted(async () => {
   try {
+    const [loadedDevices, loadedProfiles] = await Promise.all([listDevices(), listProfiles()])
+    devices.value = loadedDevices
+    profiles.value = loadedProfiles
+    const perDevice = await Promise.all(loadedDevices.map((device) => listRemotes(device.id)))
+    remotes.value = perDevice.flat()
+    await loadCodes()
     await reload()
   } catch (error) {
     showError(error)
@@ -35,18 +159,157 @@ onMounted(async () => {
   }
 })
 
-async function addRoutine() {
+useLiveRefresh(() => reload(), {
+  when: () => confirmingId.value === '' && !saving.value,
+})
+
+function addTime(value = nextTime.value) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value)
+  if (!match) return
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  if (times.value.some((time) => time.hour === hour && time.minute === minute)) return
+  times.value = [...times.value, { hour, minute }].sort(
+    (left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute),
+  )
+}
+
+function shiftTime(index: number, delta: number) {
+  times.value = times.value
+    .map((time, position) => {
+      if (position !== index) return time
+      const total = (time.hour * 60 + time.minute + delta + 24 * 60) % (24 * 60)
+      return { hour: Math.floor(total / 60), minute: total % 60 }
+    })
+    .sort((left, right) => left.hour * 60 + left.minute - (right.hour * 60 + right.minute))
+}
+
+function removeTime(index: number) {
+  times.value = times.value.filter((_, position) => position !== index)
+}
+
+function toggleDay(day: number) {
+  days.value = days.value.includes(day)
+    ? days.value.filter((item) => item !== day)
+    : [...days.value, day].sort((left, right) => left - right)
+}
+
+function chooseDays(preset: readonly number[]) {
+  days.value = [...preset]
+}
+
+function addStep(kind: StepDraft['kind']) {
+  steps.value = [...steps.value, emptyStep(kind)]
+}
+
+function removeStep(index: number) {
+  steps.value = steps.value.filter((_, position) => position !== index)
+}
+
+function moveStep(index: number, delta: number) {
+  const target = index + delta
+  if (target < 0 || target >= steps.value.length) return
+  const next = [...steps.value]
+  const moved = next[index]!
+  next.splice(index, 1)
+  next.splice(target, 0, moved)
+  steps.value = next
+}
+
+function updateStep(index: number, patch: Partial<StepDraft>) {
+  steps.value = steps.value.map((step, position) =>
+    position === index ? { ...step, ...patch } : step,
+  )
+}
+
+function followFor(deviceId: string): string | null {
+  return profiles.value.find((profile) => profile.device_id === deviceId)?.id ?? null
+}
+
+function addShortcut() {
+  const existing = steps.value.find((step) => step.kind === 'climate' && step.remoteId)
+  const target = existing ?? emptyStep('climate')
+  if (!existing) {
+    target.remoteId = climateOptions.value[0]?.id ?? ''
+    steps.value = [...steps.value, target]
+  }
+  target.thenFollow = Boolean(followFor(remoteDevice.value[target.remoteId] ?? ''))
+  noticeKey.value = 'routines.shortcutAdded'
+}
+
+function summary(routine: Routine): string[] {
+  const names = { remotes: remoteNames.value, profiles: profileNames.value }
+  return routine.steps.map((step) => describeStep(step, names))
+}
+
+function resetComposer() {
+  name.value = ''
+  times.value = [{ hour: 7, minute: 0 }]
+  days.value = [...WORKDAYS]
+  steps.value = [emptyStep()]
+  recover.value = false
+  editingId.value = ''
+}
+
+async function focusComposer() {
+  await nextTick()
+  composer.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
+function startEdit(routine: Routine) {
+  const draft = draftFrom(routine)
+  name.value = draft.name
+  times.value = draft.times
+  days.value = draft.days
+  steps.value = draft.steps
+  recover.value = draft.recover
+  editingId.value = routine.id
+  errorKey.value = ''
+  noticeKey.value = ''
+  void focusComposer()
+}
+
+function cancelEdit() {
+  resetComposer()
+  errorKey.value = ''
+  noticeKey.value = ''
+}
+
+async function save() {
+  if (saving.value) return
+  errorKey.value = ''
+  noticeKey.value = ''
+  const result = buildPayload({
+    name: name.value,
+    times: times.value,
+    days: days.value,
+    steps: steps.value,
+    recover: recover.value,
+    profileDevice: profileDevice.value,
+    remoteDevice: remoteDevice.value,
+  })
+  if ('problem' in result) {
+    errorKey.value = `routines.${result.problem}`
+    return
+  }
+  saving.value = true
+  try {
+    if (editingId.value) await replaceRoutine(editingId.value, result.payload)
+    else await createRoutine(result.payload)
+    noticeKey.value = editingId.value ? 'routines.updated' : 'routines.saved'
+    resetComposer()
+    await reload()
+  } catch (error) {
+    showError(error)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggle(routine: Routine) {
   errorKey.value = ''
   try {
-    await createRoutine({
-      name: name.value.trim(),
-      hour: Number(hour.value),
-      minute: Number(minute.value),
-      weekdays: [...days.value].sort(),
-      codeId: codeId.value.trim(),
-    })
-    name.value = ''
-    codeId.value = ''
+    await setRoutineEnabled(routine.id, !routine.enabled)
     await reload()
   } catch (error) {
     showError(error)
@@ -62,21 +325,30 @@ async function remove(routine: Routine) {
   try {
     await deleteRoutine(routine.id)
     confirmingId.value = ''
+    if (editingId.value === routine.id) resetComposer()
     await reload()
   } catch (error) {
     showError(error)
   }
+}
+
+function formatTime(hour: number, minute: number): string {
+  return `${pad(hour)}:${pad(minute)}`
 }
 </script>
 
 <template>
   <main class="screen">
     <header class="page-head">
+      <p class="eyebrow">
+        {{ t('app.eyebrow') }}
+      </p>
       <h1>{{ t('routines.title') }}</h1>
+      <p class="lead">
+        {{ t('routines.lead') }}
+      </p>
     </header>
-    <h2 class="section-title">
-      {{ t('routines.list') }}
-    </h2>
+
     <p
       v-if="loading"
       class="banner"
@@ -92,105 +364,371 @@ async function remove(routine: Routine) {
       {{ t(errorKey) }}
     </p>
     <p
-      v-if="!loading && routines.length === 0"
+      v-else-if="noticeKey"
+      class="banner"
+      role="status"
+    >
+      {{ t(noticeKey) }}
+    </p>
+
+    <section
+      v-if="!loading && devices.length === 0"
       class="empty"
     >
-      {{ t('common.empty') }}
-    </p>
-    <ul class="stack">
-      <li
-        v-for="routine in routines"
-        :key="routine.id"
-        class="card"
+      <strong>{{ t('routines.noDevices') }}</strong>
+    </section>
+
+    <template v-else-if="!loading">
+      <section
+        v-if="soonest"
+        class="routines-next"
+        data-testid="next-up"
       >
-        <div class="card-head">
-          <div class="card-main">
-            <strong>{{ routine.name }}</strong>
-            <span
-              class="chip"
-              :data-level="routine.enabled ? 'ok' : 'off'"
-              :title="routine.timezone"
-            >{{ routine.enabled ? t('routines.on') : t('routines.off') }}</span>
+        <p class="eyebrow">
+          {{ t('routines.nextUp') }}
+        </p>
+        <p class="routines-next-line">
+          <strong>{{ describeMoment(soonest.next_run_at) }}</strong>
+          <span>{{ soonest.name }}</span>
+        </p>
+      </section>
+
+      <h2 class="section-title">
+        {{ t('routines.list') }}
+      </h2>
+      <p
+        v-if="routines.length === 0"
+        class="empty"
+      >
+        {{ t('routines.empty') }}
+      </p>
+      <ul
+        v-else
+        class="stack"
+      >
+        <li
+          v-for="routine in ordered"
+          :key="routine.id"
+          class="card routine-card"
+          :class="{ 'is-off': !routine.enabled }"
+          :data-testid="`routine-${routine.id}`"
+        >
+          <div class="routine-top">
+            <div class="routine-when">
+              <p class="routine-times">
+                {{ describeTimes(routine) }}
+              </p>
+              <p class="routine-days">
+                {{ describeDays(daysOf(routine)) }}
+              </p>
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              :aria-checked="routine.enabled"
+              :aria-label="`${t('routines.onOff')}: ${routine.name}`"
+              @click="toggle(routine)"
+            />
           </div>
-          <button
-            class="btn btn-danger"
-            type="button"
-            @click="remove(routine)"
+
+          <p class="routine-name">
+            {{ routine.name }}
+          </p>
+
+          <ul
+            v-if="summary(routine).length"
+            class="routine-actions"
           >
-            {{ confirmingId === routine.id ? t('common.confirmDelete') : t('common.delete') }}
+            <li
+              v-for="line in summary(routine)"
+              :key="line"
+            >
+              {{ line }}
+            </li>
+          </ul>
+
+          <p class="routine-when-next">
+            <template v-if="routine.enabled">
+              <template v-if="routine.next_run_at">
+                {{ t('routines.firesIn', { when: describeMoment(routine.next_run_at) }) }}
+              </template>
+              <template v-else>
+                {{ t('routines.noMoreToday') }}
+              </template>
+            </template>
+            <template v-else>
+              {{ t('routines.switchedOff') }}
+            </template>
+          </p>
+
+          <div
+            v-if="routine.recent_runs.length"
+            class="run-history"
+            :aria-label="t('routines.history')"
+          >
+            <span
+              v-for="run in routine.recent_runs"
+              :key="run.id"
+              class="chip"
+              :data-level="run.outcome === 'success' ? 'ok' : run.outcome === 'failed' ? 'error' : 'off'"
+              :title="run.error_detail ?? describeAgo(run.started_at)"
+            >{{ t(`routines.outcomes.${outcomeKey(run.outcome)}`) }} · {{ describeAgo(run.started_at) }}</span>
+          </div>
+          <p
+            v-if="routine.recent_runs[0]?.error_detail"
+            class="run-error"
+          >
+            {{ routine.recent_runs[0].error_detail }}
+          </p>
+
+          <div class="routine-tools">
+            <button
+              class="btn btn-ghost"
+              type="button"
+              @click="startEdit(routine)"
+            >
+              {{ t('common.change') }}
+            </button>
+            <button
+              class="btn btn-ghost"
+              type="button"
+              @click="remove(routine)"
+            >
+              {{ confirmingId === routine.id ? t('common.confirmDelete') : t('common.delete') }}
+            </button>
+          </div>
+        </li>
+      </ul>
+
+      <form
+        ref="composer"
+        class="panel composer"
+        data-testid="composer"
+        @submit.prevent="save"
+      >
+        <div class="composer-head">
+          <h2>{{ editing ? t('routines.edit') : t('routines.new') }}</h2>
+          <button
+            v-if="editing"
+            class="btn btn-ghost"
+            type="button"
+            @click="cancelEdit"
+          >
+            {{ t('common.cancel') }}
           </button>
         </div>
-      </li>
-    </ul>
-    <form
-      class="panel"
-      @submit.prevent="addRoutine"
-    >
-      <label class="field">
-        <span>{{ t('common.name') }}</span>
-        <input
-          v-model="name"
-          required
-        >
-      </label>
-      <div
-        class="time-row"
-        role="group"
-        :aria-label="t('routines.time')"
-      >
+
         <label class="field">
-          <span>{{ t('routines.hour') }}</span>
+          <span>{{ t('common.name') }}</span>
           <input
-            v-model.number="hour"
-            type="number"
-            min="0"
-            max="23"
+            v-model="name"
             required
+            :placeholder="t('routines.namePlaceholder')"
           >
         </label>
-        <span
-          class="time-sep"
-          aria-hidden="true"
-        >:</span>
-        <label class="field">
-          <span>{{ t('routines.minute') }}</span>
-          <input
-            v-model.number="minute"
-            type="number"
-            min="0"
-            max="59"
-            required
+
+        <fieldset class="group">
+          <legend>{{ t('routines.when') }}</legend>
+          <div
+            v-if="times.length"
+            class="time-list"
           >
-        </label>
-      </div>
-      <fieldset class="days">
-        <legend>{{ t('routines.days') }}</legend>
-        <label
-          v-for="day in weekdayNumbers"
-          :key="day"
+            <span
+              v-for="(time, index) in times"
+              :key="`${time.hour}:${time.minute}`"
+              class="time-chip"
+            >
+              <button
+                class="time-step"
+                type="button"
+                :aria-label="t('routines.timeEarlier')"
+                @click="shiftTime(index, -15)"
+              >
+                −
+              </button>
+              <strong>{{ formatTime(time.hour, time.minute) }}</strong>
+              <button
+                class="time-step"
+                type="button"
+                :aria-label="t('routines.timeLater')"
+                @click="shiftTime(index, 15)"
+              >
+                +
+              </button>
+              <button
+                class="time-remove"
+                type="button"
+                :aria-label="t('routines.removeTime')"
+                @click="removeTime(index)"
+              >
+                ×
+              </button>
+            </span>
+          </div>
+          <div class="time-row">
+            <label class="field">
+              <span>{{ t('routines.addTime') }}</span>
+              <input
+                v-model="nextTime"
+                type="time"
+              >
+            </label>
+            <button
+              class="btn"
+              type="button"
+              @click="addTime()"
+            >
+              {{ t('common.add') }}
+            </button>
+          </div>
+          <p class="help">
+            {{ t('routines.timeHint') }}
+          </p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>{{ t('routines.days') }}</legend>
+          <div class="day-grid">
+            <button
+              v-for="day in WEEKDAYS"
+              :key="day"
+              class="day-toggle"
+              type="button"
+              :aria-pressed="days.includes(day)"
+              :class="{ 'is-on': days.includes(day) }"
+              @click="toggleDay(day)"
+            >
+              {{ t(`routines.day${day}`) }}
+            </button>
+          </div>
+          <div class="chips day-presets">
+            <button
+              class="chip chip-button"
+              type="button"
+              @click="chooseDays(WEEKDAYS)"
+            >
+              {{ t('routines.everyDay') }}
+            </button>
+            <button
+              class="chip chip-button"
+              type="button"
+              @click="chooseDays(WORKDAYS)"
+            >
+              {{ t('routines.workdays') }}
+            </button>
+            <button
+              class="chip chip-button"
+              type="button"
+              @click="chooseDays(WEEKEND)"
+            >
+              {{ t('routines.weekend') }}
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>{{ t('routines.actions') }}</legend>
+          <p class="help">
+            {{ t('routines.actionsHint') }}
+          </p>
+          <ul class="stack action-list">
+            <li
+              v-for="(step, index) in steps"
+              :key="index"
+            >
+              <RoutineActionRow
+                :step="step"
+                :remotes="remoteOptions"
+                :buttons="buttons"
+                :climates="climateOptions"
+                :profiles="profileOptions"
+                :index="index"
+                :movable="steps.length > 1"
+                @update="updateStep"
+                @remove="removeStep"
+                @move="moveStep"
+              />
+            </li>
+          </ul>
+          <div class="chips">
+            <button
+              class="chip chip-button"
+              type="button"
+              @click="addStep('remote')"
+            >
+              + {{ t('routines.kindRemote') }}
+            </button>
+            <button
+              class="chip chip-button"
+              type="button"
+              :disabled="!canAddClimate"
+              @click="addStep('climate')"
+            >
+              + {{ t('routines.kindClimate') }}
+            </button>
+            <button
+              class="chip chip-button"
+              type="button"
+              :disabled="profileOptions.length === 0"
+              @click="addStep('follow')"
+            >
+              + {{ t('routines.kindFollow') }}
+            </button>
+            <button
+              class="chip chip-button"
+              type="button"
+              @click="addStep('wait')"
+            >
+              + {{ t('routines.kindWait') }}
+            </button>
+          </div>
+          <button
+            class="btn btn-primary shortcut"
+            type="button"
+            :disabled="!canAddClimate"
+            @click="addShortcut"
+          >
+            {{ t('routines.shortcut') }}
+          </button>
+          <p
+            v-if="!canAddClimate"
+            class="help"
+          >
+            {{ t('routines.noClimate') }}
+          </p>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>{{ t('routines.recover') }}</legend>
+          <label class="check-row">
+            <input
+              :checked="!recover"
+              type="radio"
+              name="recover"
+              @change="recover = false"
+            >
+            <span>{{ t('routines.recoverSkip') }}</span>
+          </label>
+          <label class="check-row">
+            <input
+              :checked="recover"
+              type="radio"
+              name="recover"
+              @change="recover = true"
+            >
+            <span>{{ t('routines.recoverWindow') }}</span>
+          </label>
+        </fieldset>
+
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="saving"
         >
-          <input
-            v-model="days"
-            type="checkbox"
-            :value="day"
-          >
-          {{ t(`routines.day${day}`) }}
-        </label>
-      </fieldset>
-      <label class="field">
-        <span>{{ t('routines.code') }}</span>
-        <input
-          v-model="codeId"
-          required
-        >
-      </label>
-      <button
-        class="btn btn-primary"
-        type="submit"
-        :disabled="days.length === 0"
-      >
-        {{ t('common.add') }}
-      </button>
-    </form>
+          {{ editing ? t('common.saveChanges') : t('routines.create') }}
+        </button>
+      </form>
+    </template>
   </main>
 </template>

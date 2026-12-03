@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 
 import DevicesView from './views/DevicesView.vue'
-import FollowMeView from './views/FollowMeView.vue'
 import HomeView from './views/HomeView.vue'
+import KeysView from './views/KeysView.vue'
 import LogView from './views/LogView.vue'
 import RemotesView from './views/RemotesView.vue'
 import RoutinesView from './views/RoutinesView.vue'
@@ -12,8 +12,9 @@ export const routes = [
   { path: '/', component: HomeView },
   { path: '/devices', component: DevicesView },
   { path: '/remotes', component: RemotesView },
+  { path: '/keys', component: KeysView },
   { path: '/routines', component: RoutinesView },
-  { path: '/follow-me', component: FollowMeView },
+  { path: '/follow-me', redirect: '/remotes' },
   { path: '/log', component: LogView },
   { path: '/settings', component: SettingsView },
 ]

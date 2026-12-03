@@ -1,0 +1,519 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { createAppI18n } from '../i18n'
+import { mideaSample, readMidea } from '../midea'
+import RemotesView from './RemotesView.vue'
+
+const device = {
+  id: 'dev',
+  name: 'Sala',
+  ip: '192.168.1.20',
+  mac: 'aa:bb:cc:dd:ee:ff',
+  model: 'rm4_mini',
+  auth_state: 'authenticated',
+}
+
+const remote = { id: 'rem', device_id: 'dev', name: 'Condizionatore', icon: 'climate' }
+
+function ok(body: unknown) {
+  return { ok: true, status: 200, json: async () => body }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+describe('RemotesView', () => {
+  it('names the errors a person can hit while setting up a hub', () => {
+    const i18n = createAppI18n()
+    expect(i18n.global.te('errors.ip')).toBe(true)
+    expect(i18n.global.te('errors.tapo.auth')).toBe(true)
+    expect(i18n.global.te('errors.sensor.in_use')).toBe(true)
+    expect(i18n.global.te('errors.sensor.url')).toBe(true)
+    expect(i18n.global.te('errors.code.frame')).toBe(true)
+    expect(i18n.global.te('errors.device.not_found')).toBe(true)
+  })
+
+  it('keeps the sensor the user picked when an older reading arrives later', async () => {
+    let releaseLater: () => void = () => undefined
+    const laterReading = new Promise<void>((resolve) => {
+      releaseLater = resolve
+    })
+    let refresh: (() => void) | undefined
+    let hold = false
+    vi.spyOn(window, 'setInterval').mockImplementation((handler) => {
+      refresh = handler as () => void
+      return 1
+    })
+    const now = new Date().toISOString()
+    const fetchMock = vi.fn(async (url: string) => {
+        const path = String(url)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') {
+          return ok([
+            { id: 'a', name: 'Primo', adapter_type: 'manual' },
+            { id: 'b', name: 'Secondo', adapter_type: 'manual' },
+          ])
+        }
+        if (path === '/api/follow-me/status' || path === '/api/follow-me') return ok([])
+        if (path.startsWith('/api/sensors/a/readings')) {
+          if (hold) await laterReading
+          return ok([{ id: 'r1', sensor_id: 'a', temperature_c: 18.5, humidity_pct: null, recorded_at: now }])
+        }
+        if (path.startsWith('/api/sensors/b/readings')) {
+          return ok([{ id: 'r2', sensor_id: 'b', temperature_c: 22, humidity_pct: null, recorded_at: now }])
+        }
+        return ok([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Condizionatore'))
+    await wrapper.findAll('[aria-label="Segui"]')[0]!.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Secondo'))
+    const first = wrapper.findAll('button').find((button) => button.text() === 'Primo')
+    expect(first).toBeTruthy()
+    await first!.trigger('click')
+    await flushPromises()
+    const sensorPatch = fetchMock.mock.calls
+      .map((call) => String((call as [string, RequestInit?])[1]?.body ?? ''))
+      .find((body) => body.includes('"sensor_id":"a"'))
+    expect(sensorPatch).toBeTruthy()
+    const before = fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sensors/a/readings')).length
+    hold = true
+    refresh?.()
+    await vi.waitFor(() => {
+      const reads = fetchMock.mock.calls.filter((call) => String(call[0]).includes('/sensors/a/readings')).length
+      expect(reads).toBe(before + 1)
+    })
+
+    const second = wrapper.findAll('button').find((button) => button.text() === 'Secondo')
+    expect(second).toBeTruthy()
+    await second!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('22,0°'))
+    releaseLater()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('22,0°')
+    expect(wrapper.text()).not.toContain('18,5°')
+    const secondPatch = fetchMock.mock.calls
+      .map((call) => String((call as [string, RequestInit?])[1]?.body ?? ''))
+      .find((body) => body.includes('"sensor_id":"b"'))
+    expect(secondPatch).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it('does not delete the current Follow profile when the new one cannot be saved', async () => {
+    const calls: string[] = []
+    const now = new Date().toISOString()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) {
+          return ok([
+            { id: 'c21', remote_id: 'rem', name: 'ifeel-21', frame_hex: 'aa' },
+            { id: 'on', remote_id: 'rem', name: 'ifeel-on', frame_hex: 'bb' },
+          ])
+        }
+        if (path === '/api/sensors') return ok([{ id: 'a', name: 'Primo', adapter_type: 'manual' }])
+        if (path.startsWith('/api/sensors/a/readings')) {
+          return ok([{ id: 'r1', sensor_id: 'a', temperature_c: 21, humidity_pct: null, recorded_at: now }])
+        }
+        if (path === '/api/follow-me/status') return ok([])
+        if (path === '/api/follow-me' && method === 'GET') {
+          return ok([{ id: 'old', name: 'Vecchio', device_id: 'dev', sensor_id: 'a', mode: 'live', enabled: false }])
+        }
+        if (path === '/api/codecs') return ok({ id: 'codec' })
+        if (path === '/api/follow-me' && method === 'POST') {
+          return { ok: false, status: 500, json: async () => ({ translation_key: 'errors.generic', message: 'no' }) }
+        }
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Condizionatore'))
+    const follow = wrapper.findAll('[aria-label="Segui"]')[0]
+    expect(follow).toBeTruthy()
+    await follow!.trigger('click')
+    await flushPromises()
+    const sensor = wrapper.findAll('button').find((button) => button.text() === 'Primo')
+    expect(sensor).toBeTruthy()
+    await sensor!.trigger('click')
+    await flushPromises()
+    await follow!.trigger('click')
+    await flushPromises()
+
+    expect(calls.filter((call) => call.startsWith('DELETE'))).toEqual([])
+    expect(calls).toContain('POST /api/codecs')
+    expect(calls).toContain('POST /api/follow-me')
+    wrapper.unmount()
+  })
+
+  it('saves a sensor again when the same child is on a different hub', async () => {
+    const posts: string[] = []
+    const now = new Date().toISOString()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        if ((init?.method ?? 'GET') === 'POST' && path === '/api/sensors') posts.push(String(init?.body))
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors/tapo/account') return ok(null)
+        if (path === '/api/sensors/tapo/hubs') {
+          return ok([{ ip: '192.168.1.50', mac: 'aa:bb:cc:dd:ee:02', model: 'H100', name: 'H100' }])
+        }
+        if (path === '/api/sensors/tapo') {
+          return ok([{ child_id: 'c1', name: 'Soggiorno', model: 'T310', temperature_c: 21, humidity_pct: 40 }])
+        }
+        if (path === '/api/sensors' && (init?.method ?? 'GET') === 'GET') {
+          return ok([
+            {
+              id: 'old',
+              name: 'Vecchio',
+              adapter_type: 'tapo',
+              config: { child_id: 'c1', host: '192.168.1.10', password_set: true },
+            },
+          ])
+        }
+        if (path.startsWith('/api/sensors/') && path.includes('/readings')) {
+          return ok([{ id: 'r1', sensor_id: 'old', temperature_c: 21, humidity_pct: null, recorded_at: now }])
+        }
+        if (path === '/api/follow-me/status' || path === '/api/follow-me') return ok([])
+        if (path === '/api/sensors' && init?.method === 'POST') {
+          return { ok: true, status: 201, json: async () => ({ id: 'new', name: 'Soggiorno', adapter_type: 'tapo' }) }
+        }
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Condizionatore'))
+    await wrapper.findAll('[aria-label="Segui"]')[0]!.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Vecchio'))
+    expect(wrapper.get('details.manual input').attributes('inputmode')).toBe('decimal')
+    const search = wrapper.findAll('button').find((button) => button.text() === 'Cerca hub in rete')
+    expect(search).toBeTruthy()
+    await search!.trigger('click')
+    await flushPromises()
+    const chosen = wrapper.findAll('button').find((button) => button.text().includes('Selezionato'))
+    expect(chosen).toBeTruthy()
+    await chosen!.trigger('click')
+    const email = wrapper.get('input[type="email"]')
+    const password = wrapper.get('input[type="password"]')
+    await email.setValue('casa@example.com')
+    await password.setValue('secret-tapo')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const use = wrapper.findAll('button').find((button) => button.text().startsWith('Usa'))
+    expect(use).toBeTruthy()
+    await use!.trigger('click')
+    await flushPromises()
+
+    expect(posts.some((body) => body.includes('192.168.1.50'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('learns the + button once, then raises the shown temperature each time it is sent', async () => {
+    const calls: string[] = []
+    let codes: { id: string; remote_id: string; name: string; frame_hex: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes') && method === 'GET') return ok(codes)
+        if (path.endsWith('/learn') && method === 'POST') {
+          codes = [...codes, { id: 'up', remote_id: 'rem', name: 'up', frame_hex: 'bb' }]
+          return ok({ id: 'up', remote_id: 'rem', name: 'up', frame_hex: 'bb' })
+        }
+        if (path.includes('/send')) return ok({})
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.get('.lcd-target').text()).toBe('22°'))
+    const up = wrapper.get('[aria-label="Aumenta"]')
+    expect(up.classes()).toContain('is-missing')
+    expect(wrapper.text()).not.toContain('Tasto non ancora imparato')
+
+    await up.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.lcd-target').text()).toBe('22°')
+    expect(calls.some((call) => call.includes('/learn') && call.includes('"name":"up"'))).toBe(true)
+    expect(calls.some((call) => call.includes('"name":"23"'))).toBe(false)
+
+    await up.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.lcd-target').text()).toBe('23°')
+    expect(calls.filter((call) => call.startsWith('POST /api/codes/up/send'))).toHaveLength(1)
+
+    await up.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.lcd-target').text()).toBe('24°')
+    expect(calls.filter((call) => call.startsWith('POST /api/codes/up/send'))).toHaveLength(2)
+    expect(calls.filter((call) => call.includes('/learn'))).toHaveLength(1)
+    expect(calls.some((call) => call.includes('"target_c":24'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('lowers the shown temperature by sending the same − command', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, target_c: 23 }])
+        if (path.endsWith('/codes') && method === 'GET') {
+          return ok([{ id: 'down', remote_id: 'rem', name: 'down', frame_hex: 'aa' }])
+        }
+        if (path.includes('/send')) return ok({})
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.get('.lcd-target').text()).toBe('23°'))
+    expect(wrapper.text()).toContain('Diminuisci')
+    await wrapper.get('[aria-label="Diminuisci"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.lcd-target').text()).toBe('22°')
+    expect(calls.some((call) => call.startsWith('POST /api/codes/down/send'))).toBe(true)
+    expect(calls.some((call) => call.includes('/learn'))).toBe(false)
+    expect(calls.some((call) => call.includes('"target_c":22'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('sets 24 from 23 and 22 from 23 instead of repeating the same two signals', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, target_c: 23 }])
+        if (path.endsWith('/codes') && method === 'GET') {
+          return ok([{ id: 'up', remote_id: 'rem', name: 'up', frame_hex: mideaSample(23) }])
+        }
+        if (path.includes('/send')) return ok({})
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.get('.lcd-target').text()).toBe('23°'))
+    await wrapper.get('[aria-label="Aumenta"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.lcd-target').text()).toBe('24°')
+
+    wrapper.unmount()
+
+    const again = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(again.get('.lcd-target').text()).toBe('23°'))
+    await again.get('[aria-label="Diminuisci"]').trigger('click')
+    await flushPromises()
+    expect(again.get('.lcd-target').text()).toBe('22°')
+
+    const sent = calls
+      .filter((call) => call.startsWith('POST /api/devices/dev/send'))
+      .map((call) => readMidea(JSON.parse(call.slice(call.indexOf('{'))).frame_hex)?.temp)
+    expect(sent).toEqual([24, 22])
+    expect(calls.some((call) => call.includes('/learn'))).toBe(false)
+    again.unmount()
+  })
+
+  it('enables automatic Midea Follow Me with only a sensor and no ifeel codes', async () => {
+    const calls: { method: string; path: string; body?: Record<string, unknown> }[] = []
+    const now = new Date().toISOString()
+    let profiles: { id: string; name: string; device_id: string; sensor_id: string; mode: string; enabled: boolean }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') {
+          calls.push({
+            method,
+            path,
+            body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined,
+          })
+        }
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, sensor_id: 'a' }])
+        if (path.endsWith('/codes')) {
+          return ok([{ id: 'p1', remote_id: 'rem', name: 'power', frame_hex: mideaSample(21) }])
+        }
+        if (path === '/api/sensors') return ok([{ id: 'a', name: 'Sensore Sala', adapter_type: 'tapo' }])
+        if (path.startsWith('/api/sensors/a/readings')) {
+          return ok([{ id: 'r1', sensor_id: 'a', temperature_c: 19.4, humidity_pct: 50, recorded_at: now }])
+        }
+        if (path === '/api/codecs' && method === 'POST') return ok({ id: 'midea-codec' })
+        if (path === '/api/follow-me' && method === 'GET') return ok(profiles)
+        if (path === '/api/follow-me' && method === 'POST') {
+          profiles = [{ id: 'prof-1', name: 'Segui Condizionatore', device_id: 'dev', sensor_id: 'a', mode: 'live', enabled: false }]
+          return ok(profiles[0])
+        }
+        if (path === '/api/follow-me/prof-1/enable') {
+          profiles = [{ ...profiles[0]!, enabled: true }]
+          return ok(profiles[0])
+        }
+        if (path === '/api/follow-me/prof-1/activate') {
+          return ok({ profile_id: 'prof-1', state: 'running', detail: null, health: 'ok', sensor_c: 19.4, reported_c: 19 })
+        }
+        if (path === '/api/follow-me/status') {
+          return ok(
+            profiles.length
+              ? [{ profile_id: 'prof-1', state: 'running', detail: null, health: 'ok', sensor_c: 19.4, reported_c: 19, sent_at: now }]
+              : [],
+          )
+        }
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Automatico · ogni 3 min'))
+    await wrapper.get('[aria-label="Segui"]').trigger('click')
+    await flushPromises()
+
+    const codecCall = calls.find((call) => call.path === '/api/codecs')
+    expect(codecCall?.body).toMatchObject({
+      type: 'protocol',
+      config: { protocol: 'midea_follow_me', tail_byte: 0x6e },
+    })
+    const profileCall = calls.find((call) => call.path === '/api/follow-me')
+    expect(profileCall?.body).toMatchObject({
+      codec_id: 'midea-codec',
+      interval_seconds: 180,
+      activation_code_id: null,
+      mode: 'live',
+    })
+    expect(calls.some((call) => call.path === '/api/follow-me/prof-1/activate')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('loads the saved Tapo account and lists its sensors without asking again', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        if (path === '/api/sensors/tapo/account') {
+          return ok({ host: '192.168.1.84', username: 'casa@example.com', password_set: true })
+        }
+        if (path === '/api/sensors/tapo') {
+          return ok([{ child_id: 'c1', name: 'Sensore Sala', model: 'T310', temperature_c: 19.7, humidity_pct: 50 }])
+        }
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('casa@example.com'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Sensore Sala'))
+
+    const discovery = calls.find((call) => call.includes('/api/sensors/tapo '))
+    expect(discovery).toContain('"password":""')
+    expect(wrapper.get('input[type="password"]').attributes('required')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('saves the chosen fan speed even before the button is learned, auto included', async () => {
+    const calls: string[] = []
+    let saved = 'auto'
+    let codes: { id: string; remote_id: string; name: string; frame_hex: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, fan_level: saved }])
+        if (path.endsWith('/codes') && method === 'GET') return ok(codes)
+        if (path.endsWith('/learn') && method === 'POST') {
+          const name = String((JSON.parse(String(init?.body)) as { name: string }).name)
+          codes = [...codes, { id: name, remote_id: 'rem', name, frame_hex: 'aa' }]
+          return ok({ id: name, remote_id: 'rem', name, frame_hex: 'aa' })
+        }
+        if (path.includes('/send')) return ok({})
+        if (path.startsWith('/api/remotes/rem') && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body)) as { fan_level?: string | null }
+          if (parsed.fan_level) saved = parsed.fan_level
+          return ok({ ...remote, fan_level: saved })
+        }
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.get('.lcd-target').text()).toBe('22°'))
+    expect(wrapper.get('[aria-label="Auto"]').classes()).toContain('is-on')
+
+    await wrapper.get('[aria-label="Ventola 3"]').trigger('click')
+    await flushPromises()
+
+    expect(calls.some((call) => call.includes('/learn') && call.includes('"name":"fan-3"'))).toBe(true)
+    expect(calls).toContain(
+      'PATCH /api/remotes/rem ' +
+        JSON.stringify({
+          name: null,
+          sensor_id: null,
+          clear_sensor: false,
+          target_c: null,
+          fan_level: '3',
+        }),
+    )
+    expect(wrapper.get('[aria-label="Ventola 3"]').classes()).toContain('is-on')
+    wrapper.unmount()
+
+    const again = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(again.get('[aria-label="Ventola 3"]').classes()).toContain('is-on'))
+
+    await again.get('[aria-label="Auto"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.includes('"fan_level":"auto"'))).toBe(true)
+    expect(again.get('[aria-label="Auto"]').classes()).toContain('is-on')
+    expect(again.get('[aria-label="Ventola 3"]').classes()).not.toContain('is-on')
+    again.unmount()
+  })
+})

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
+import InstallGuide from './components/InstallGuide.vue'
 import NavIcon from './components/NavIcon.vue'
 
 const { t } = useI18n()
@@ -12,13 +13,13 @@ const moreOpen = ref(false)
 const primary = [
   { to: '/', label: 'nav.home', icon: 'home' },
   { to: '/devices', label: 'nav.devices', icon: 'rm' },
-  { to: '/remotes', label: 'nav.remotes', icon: 'keys' },
-  { to: '/follow-me', label: 'nav.follow', icon: 'feel' },
+  { to: '/remotes', label: 'nav.remotes', icon: 'climate' },
+  { to: '/keys', label: 'nav.keys', icon: 'keys' },
 ] as const
 
 const extra = [
-  { to: '/routines', label: 'nav.routines', icon: 'clock' },
   { to: '/log', label: 'nav.log', icon: 'log' },
+  { to: '/routines', label: 'nav.routines', icon: 'clock' },
   { to: '/settings', label: 'nav.settings', icon: 'more' },
 ] as const
 
@@ -34,6 +35,9 @@ const moreCurrent = computed(() => extra.some((item) => item.to === route.path))
       class="dock"
       :aria-label="t('app.title')"
     >
+      <p class="brand">
+        <span>IR</span>Hub
+      </p>
       <RouterLink
         v-for="item in primary"
         :key="item.to"
@@ -96,5 +100,6 @@ const moreCurrent = computed(() => extra.some((item) => item.to === route.path))
     <div class="stage">
       <RouterView />
     </div>
+    <InstallGuide />
   </div>
 </template>

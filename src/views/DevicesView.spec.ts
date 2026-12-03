@@ -51,4 +51,80 @@ describe('DevicesView', () => {
 
     expect(wrapper.get('[data-testid="devices-empty"]').text()).toContain('Niente da mostrare')
   })
+
+  it('adds a BroadLink found on the network without typing its address', async () => {
+    const devices: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).includes('/discover')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [
+              {
+                ip: '192.168.1.20',
+                mac: 'aa:bb:cc:dd:ee:ff',
+                model: 'rm4_mini',
+                name: 'Soggiorno',
+                locked: false,
+              },
+            ],
+          }
+        }
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as { ip: string; name: string }
+          devices.push({
+            id: 'room',
+            name: body.name,
+            ip: body.ip,
+            mac: 'aa:bb:cc:dd:ee:ff',
+            model: 'rm4_mini',
+            auth_state: 'authenticated',
+          })
+          return { ok: true, status: 201, json: async () => devices[0] }
+        }
+        return { ok: true, status: 200, json: async () => devices.map((item) => ({ ...(item as object) })) }
+      }),
+    )
+
+    const wrapper = mount(DevicesView, { global: { plugins: [createAppI18n()] } })
+    await flushPromises()
+    await wrapper.get('button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('192.168.1.20')
+    const name = wrapper.get('input').element as HTMLInputElement
+    expect(name.value).toBe('Soggiorno')
+    await wrapper.get('form.found-add').trigger('submit')
+    await flushPromises()
+
+    expect(devices).toEqual([
+      expect.objectContaining({ ip: '192.168.1.20', name: 'Soggiorno' }),
+    ])
+    expect(wrapper.text()).toContain('Già aggiunto')
+  })
+
+  it('sends the home Wi-Fi password once and clears it from the screen', async () => {
+    const bodies: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.body) bodies.push(String(init.body))
+        return { ok: true, status: 200, json: async () => [] }
+      }),
+    )
+
+    const wrapper = mount(DevicesView, { global: { plugins: [createAppI18n()] } })
+    await flushPromises()
+    await wrapper.get('input[name="home-ssid"]').setValue('Casa')
+    await wrapper.get('input[name="home-wifi-password"]').setValue('segretissima')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(bodies.some((body) => body.includes('segretissima'))).toBe(true)
+    expect(wrapper.text()).not.toContain('segretissima')
+    expect((wrapper.get('input[name="home-wifi-password"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.text()).toContain('Ricollega questo computer')
+  })
 })

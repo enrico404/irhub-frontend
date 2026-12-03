@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>IRHub · idee</title>
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; }
+  body {
+    margin: 0;
+    padding: 26px 30px 28px;
+    background: #f4efe6;
+    color: #1c1612;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  }
+  header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+  h1 {
+    margin: 0;
+    font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -.035em;
+  }
+  header p { margin: 0; color: #6f6258; font-size: 13.5px; }
+  header .tag {
+    margin-left: auto;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f8e4d4;
+    color: #8f3a0c;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card {
+    display: grid;
+    gap: 9px;
+    padding: 11px 11px 10px;
+    border: 1px solid rgb(28 22 18 / 12%);
+    border-radius: 18px;
+    background: #fffaf3;
+    box-shadow: 0 8px 20px rgb(62 32 12 / 6%);
+  }
+  .big { display: grid; place-items: center; }
+  .big svg { width: 100%; height: auto; display: block; }
+  .sizes { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 2px; }
+  .sizes svg { display: block; }
+  .sizes span { color: #a1907f; font-size: 10px; font-weight: 700; align-self: center; }
+  .num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    margin-right: 6px;
+    border-radius: 5px;
+    background: #f3eadf;
+    color: #8f3a0c;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    vertical-align: 1px;
+  }
+  .name { font-size: 12.6px; font-weight: 700; letter-spacing: -.01em; }
+  .note { margin: 0; color: #6f6258; font-size: 11.4px; line-height: 1.32; }
+  .row { display: flex; align-items: center; gap: 14px; }
+  .card > .row { padding: 0 1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IRHub · 15 idee, un po' fantasiose</h1>
+  <p>rame #c4521a · crema #f4efe6 · espresso #100e0c · verde display #b7f3d8</p>
+  <span class="tag">512 / 192 / 96 / 48 / 32</span>
+</header>
+<div class="grid" id="grid"></div>
+
+<script>
+const ICONS = [
+  {
+    name: 'Iride',
+    note: 'Un occhio, e l\'iride è fatta di onde. IR → iride: il gioco di parole diventa il marchio.',
+    svg: `
+      <defs>
+        <radialGradient id="f1g" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".55"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="f1a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#2a211b"/><stop offset="1" stop-color="#0d0b0a"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f1a)"/>
+      <circle cx="256" cy="256" r="152" fill="url(#f1g)"/>
+      <path d="M74 256C132 168 380 168 438 256 380 344 132 344 74 256Z" fill="#f7f0e6"/>
+      <circle cx="256" cy="256" r="80" fill="#c4521a"/>
+      <circle cx="256" cy="256" r="54" fill="none" stroke="#f7f0e6" stroke-width="10" opacity=".85"/>
+      <circle cx="256" cy="256" r="26" fill="#141110"/>
+      <circle cx="230" cy="228" r="12" fill="#fff" opacity=".75"/>`,
+  },
+  {
+    name: 'Prisma',
+    note: 'Il segnale entra bianco-rame ed esce scomposto: il telecomando come prisma di comandi.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <path d="M20 300H156" stroke="#c4521a" stroke-width="24" stroke-linecap="round"/>
+      <path d="M256 126L370 340H142Z" fill="#fff" stroke="#c4521a" stroke-width="20" stroke-linejoin="round"/>
+      <g stroke-linecap="round" fill="none">
+        <path d="M344 292L500 196" stroke="#c4521a" stroke-width="21"/>
+        <path d="M344 296L500 296" stroke="#4fae8e" stroke-width="19"/>
+        <path d="M344 302L500 396" stroke="#f0a45c" stroke-width="17"/>
+      </g>`,
+  },
+  {
+    name: 'Cometa',
+    note: 'Una scia di segnale che attraversa lo spazio. Giocosa ma con una silhouette netta.',
+    svg: `
+      <defs>
+        <linearGradient id="f3a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#221a24"/><stop offset="1" stop-color="#0b0a0c"/>
+        </linearGradient>
+        <radialGradient id="f3g" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".7"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f3a)"/>
+      <g fill="#f7f0e6">
+        <circle cx="118" cy="128" r="5" opacity=".7"/>
+        <circle cx="392" cy="86" r="4" opacity=".55"/>
+        <circle cx="452" cy="368" r="5" opacity=".5"/>
+        <circle cx="196" cy="92" r="3" opacity=".45"/>
+        <circle cx="470" cy="216" r="3" opacity=".4"/>
+      </g>
+      <g fill="none" stroke-linecap="round">
+        <path d="M170 330C250 300 350 220 468 126" stroke="#e2702f" stroke-width="30" opacity=".9"/>
+        <path d="M176 356C258 330 352 256 470 168" stroke="#c4521a" stroke-width="22" opacity=".55"/>
+        <path d="M188 378C266 358 350 296 462 218" stroke="#c4521a" stroke-width="15" opacity=".3"/>
+      </g>
+      <circle cx="168" cy="332" r="86" fill="url(#f3g)"/>
+      <circle cx="168" cy="332" r="54" fill="#f7f0e6"/>
+      <circle cx="150" cy="314" r="14" fill="#fff" opacity=".8"/>`,
+  },
+  {
+    name: 'Faro',
+    note: 'Un faro che spazza il buio: il comando parte da qui e raggiunge la stanza.',
+    svg: `
+      <defs>
+        <linearGradient id="f4a" x1=".3" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#2b2320"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+        <linearGradient id="f4b" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".75"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f4a)"/>
+      <g fill="#f7f0e6">
+        <circle cx="92" cy="104" r="5" opacity=".65"/>
+        <circle cx="404" cy="72" r="4" opacity=".5"/>
+        <circle cx="462" cy="152" r="3" opacity=".4"/>
+      </g>
+      <path d="M236 196L512 84V338L236 226Z" fill="url(#f4b)"/>
+      <path d="M196 402L222 216H286L312 402Z" fill="#f7f0e6"/>
+      <rect x="212" y="258" width="88" height="26" fill="#c4521a"/>
+      <rect x="206" y="330" width="100" height="26" fill="#c4521a"/>
+      <rect x="220" y="186" width="68" height="32" rx="8" fill="#c4521a"/>
+      <circle cx="254" cy="202" r="11" fill="#fff7ee"/>
+      <path d="M218 174L254 152L290 174Z" fill="#f7f0e6"/>
+      <rect x="176" y="400" width="156" height="22" rx="11" fill="#f7f0e6"/>`,
+  },
+  {
+    name: 'Eclissi',
+    note: 'Un\'eclissi: alone caldo attorno al buio. Elegante, quasi un gioiello.',
+    svg: `
+      <defs>
+        <radialGradient id="f5g" cx=".5" cy=".5" r=".5">
+          <stop offset=".55" stop-color="#f0a45c" stop-opacity=".85"/>
+          <stop offset=".72" stop-color="#f0a45c" stop-opacity=".28"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <circle cx="256" cy="256" r="188" fill="url(#f5g)"/>
+      <circle cx="256" cy="256" r="126" fill="#141110"/>
+      <circle cx="256" cy="256" r="136" fill="none" stroke="#e2702f" stroke-width="6" opacity=".8"/>
+      <path d="M356 330a126 126 0 0 0 44-74" fill="none" stroke="#f7f0e6" stroke-width="9" stroke-linecap="round" opacity=".5"/>
+      <g fill="#c4521a">
+        <circle cx="96" cy="120" r="4" opacity=".5"/>
+        <circle cx="420" cy="106" r="3" opacity=".4"/>
+        <circle cx="440" cy="404" r="4" opacity=".35"/>
+      </g>`,
+  },
+  {
+    name: 'Sonar',
+    note: 'Un radar che cerca i dispositivi. È il colore del display del telecomando, usato come firma.',
+    svg: `
+      <defs>
+        <linearGradient id="f6a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#0e2a25"/><stop offset="1" stop-color="#06100e"/>
+        </linearGradient>
+        <linearGradient id="f6w" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stop-color="#b7f3d8" stop-opacity=".45"/>
+          <stop offset="1" stop-color="#b7f3d8" stop-opacity=".02"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f6a)"/>
+      <g fill="none" stroke="#b7f3d8">
+        <circle cx="166" cy="344" r="78" stroke-width="13" opacity=".22"/>
+        <circle cx="166" cy="344" r="138" stroke-width="13" opacity=".34"/>
+        <circle cx="166" cy="344" r="198" stroke-width="13" opacity=".46"/>
+      </g>
+      <path d="M166 344L200 152A198 198 0 0 1 354 308Z" fill="url(#f6w)"/>
+      <circle cx="166" cy="344" r="14" fill="#b7f3d8"/>
+      <circle cx="300" cy="196" r="16" fill="#eafff5"/>
+      <circle cx="300" cy="196" r="34" fill="#b7f3d8" opacity=".18"/>`,
+  },
+  {
+    name: 'Lava',
+    note: 'Una lampada lava: il calore come oggetto domestico, morbido e un po\' vintage.',
+    svg: `
+      <defs>
+        <linearGradient id="f7a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#d96a22"/><stop offset="1" stop-color="#9c3a0c"/>
+        </linearGradient>
+        <clipPath id="f7c"><rect x="196" y="126" width="120" height="252" rx="60"/></clipPath>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f7a)"/>
+      <rect x="214" y="102" width="84" height="30" rx="15" fill="#f7f0e6"/>
+      <rect x="196" y="126" width="120" height="252" rx="60" fill="#f7f0e6"/>
+      <g clip-path="url(#f7c)">
+        <ellipse cx="256" cy="326" rx="48" ry="36" fill="#c4521a"/>
+        <circle cx="274" cy="252" r="24" fill="#c4521a"/>
+        <circle cx="230" cy="204" r="11" fill="#c4521a" opacity=".85"/>
+        <rect x="196" y="126" width="26" height="252" fill="#fff" opacity=".35"/>
+      </g>
+      <rect x="168" y="372" width="176" height="46" rx="23" fill="#f7f0e6"/>
+      <rect x="192" y="386" width="128" height="10" rx="5" fill="#d9cbbb"/>`,
+  },
+  {
+    name: 'Disco',
+    note: 'Un disco d\'oro: solchi, etichetta e un\'onda dentro. Giocoso, molto memorabile.',
+    svg: `
+      <defs>
+        <linearGradient id="f8a" x1=".15" y1="0" x2=".85" y2="1">
+          <stop offset="0" stop-color="#e27434"/><stop offset="1" stop-color="#a03a0d"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#141110"/>
+      <circle cx="256" cy="256" r="182" fill="url(#f8a)"/>
+      <g fill="none" stroke="#7c2b07" opacity=".4">
+        <circle cx="256" cy="256" r="158" stroke-width="4"/>
+        <circle cx="256" cy="256" r="136" stroke-width="4"/>
+        <circle cx="256" cy="256" r="114" stroke-width="4"/>
+      </g>
+      <circle cx="256" cy="256" r="72" fill="#f7f0e6"/>
+      <path d="M214 268l16-26 16 34 16-40 16 32 14-20" fill="none" stroke="#c4521a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="256" cy="256" r="10" fill="#c4521a"/>`,
+  },
+  {
+    name: 'Genio',
+    note: 'La lampada con il fumo: premi e il comando si avvera. Il più narrativo del set.',
+    svg: `
+      <defs>
+        <linearGradient id="f9a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#251c17"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+        <radialGradient id="f9g" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".55"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f9a)"/>
+      <circle cx="368" cy="176" r="140" fill="url(#f9g)"/>
+      <path d="M386 292C404 236 350 214 368 168 378 138 414 134 420 100"
+            fill="none" stroke="#c4521a" stroke-width="20" stroke-linecap="round" opacity=".95"/>
+      <path d="M386 292C398 244 358 220 372 180"
+            fill="none" stroke="#f7f0e6" stroke-width="7" stroke-linecap="round" opacity=".7"/>
+      <g fill="#f7f0e6">
+        <path d="M456 168l6 16 16 6-16 6-6 16-6-16-16-6 16-6z" opacity=".9"/>
+        <path d="M418 244l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" opacity=".6"/>
+        <path d="M470 268l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" opacity=".45"/>
+      </g>
+      <ellipse cx="206" cy="348" rx="94" ry="44" fill="#f7f0e6"/>
+      <path d="M290 334L386 288L396 310L300 356Z" fill="#f7f0e6"/>
+      <path d="M118 318a44 44 0 1 1 22 42" fill="none" stroke="#f7f0e6" stroke-width="17" stroke-linecap="round"/>
+      <rect x="160" y="380" width="96" height="20" rx="10" fill="#f7f0e6"/>
+      <circle cx="392" cy="298" r="9" fill="#e2702f"/>`,
+  },
+  {
+    name: 'Bussola',
+    note: 'Un ago che punta sempre il dispositivo giusto. Semplice, solido, da strumento.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <circle cx="256" cy="256" r="160" fill="#fff" stroke="#c4521a" stroke-width="26"/>
+      <g stroke="#c4521a" stroke-width="9" stroke-linecap="round" opacity=".55">
+        <path d="M256 130V152"/><path d="M256 360V382"/>
+        <path d="M130 256H152"/><path d="M360 256H382"/>
+        <path d="M167 167L183 183"/><path d="M345 167L329 183"/>
+        <path d="M167 345L183 329"/><path d="M345 345L329 329"/>
+      </g>
+      <path d="M256 116L300 256H212Z" fill="#c4521a"/>
+      <path d="M212 256H300L256 396Z" fill="#e6d8c6"/>
+      <circle cx="256" cy="256" r="16" fill="#141110"/>
+      <circle cx="256" cy="256" r="6" fill="#f7f0e6"/>`,
+  },
+  {
+    name: 'Clessidra',
+    note: 'La sabbia che scorre: le routine orarie, il tempo che l\'app gestisce.',
+    svg: `
+      <defs>
+        <linearGradient id="f11a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#241c18"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+        <radialGradient id="f11g" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".32"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f11a)"/>
+      <circle cx="256" cy="256" r="176" fill="url(#f11g)"/>
+      <path d="M198 132C198 216 250 234 256 256 250 278 198 296 198 380L314 380C314 296 262 278 256 256 262 234 314 216 314 132Z"
+            fill="none" stroke="#f7f0e6" stroke-width="18" stroke-linejoin="round"/>
+      <path d="M210 152C214 210 248 234 256 250L256 152Z" fill="#c4521a"/>
+      <path d="M256 264C264 292 306 302 306 362L206 362C206 302 248 292 256 264Z" fill="#c4521a"/>
+      <rect x="252" y="250" width="8" height="26" rx="4" fill="#e2702f"/>
+      <rect x="172" y="98" width="168" height="34" rx="17" fill="#f7f0e6"/>
+      <rect x="172" y="380" width="168" height="34" rx="17" fill="#f7f0e6"/>`,
+  },
+  {
+    name: 'Saturno',
+    note: 'Un pianeta con l\'anello-orbita e un satellite: l\'hub al centro del sistema.',
+    svg: `
+      <defs>
+        <linearGradient id="f12a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#e27434"/><stop offset="1" stop-color="#a53c0e"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <g transform="rotate(-18 256 256)">
+        <ellipse cx="256" cy="256" rx="198" ry="62" fill="none" stroke="#c4521a" stroke-width="20" opacity=".85"/>
+        <circle cx="256" cy="256" r="106" fill="url(#f12a)"/>
+        <path d="M58 256A198 62 0 0 0 454 256" fill="none" stroke="#c4521a" stroke-width="20"/>
+        <path d="M58 256A198 62 0 0 0 454 256" fill="none" stroke="#f0a45c" stroke-width="6" opacity=".7"/>
+      </g>
+      <circle cx="412" cy="150" r="19" fill="#141110"/>
+      <circle cx="96" cy="372" r="11" fill="#c4521a" opacity=".6"/>`,
+  },
+  {
+    name: 'Cristallo',
+    note: 'Una gemma che rifrange il comando. Il più "prezioso", con un bagliore interno.',
+    svg: `
+      <defs>
+        <radialGradient id="f13g" cx=".5" cy=".45" r=".5">
+          <stop offset="0" stop-color="#f0a45c" stop-opacity=".5"/>
+          <stop offset="1" stop-color="#f0a45c" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#131010"/>
+      <circle cx="256" cy="248" r="196" fill="url(#f13g)"/>
+      <path d="M256 88L364 172L364 300L256 424L148 300L148 172Z" fill="#c4521a"/>
+      <path d="M256 88L364 172L256 216L148 172Z" fill="#e27434"/>
+      <path d="M148 172L256 216L256 424L148 300Z" fill="#a53c0e"/>
+      <path d="M364 172L256 216L256 424L364 300Z" fill="#8b2e08"/>
+      <path d="M256 88L364 172L256 216Z" fill="#ffd2a8" opacity=".55"/>
+      <path d="M188 208L256 424" stroke="#f0a45c" stroke-width="5" opacity=".45"/>
+      <g fill="#fff7ee">
+        <path d="M404 116l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/>
+        <path d="M108 340l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" opacity=".7"/>
+      </g>`,
+  },
+  {
+    name: 'Aurora',
+    note: 'Fasce di luce nel buio: puro godimento visivo, il più "wallpaper" del gruppo.',
+    svg: `
+      <defs>
+        <linearGradient id="f14a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#141018"/><stop offset="1" stop-color="#090807"/>
+        </linearGradient>
+        <filter id="f14b" x="-20%" y="-40%" width="140%" height="180%">
+          <feGaussianBlur stdDeviation="11"/>
+        </filter>
+        <filter id="f14s" x="-20%" y="-40%" width="140%" height="180%">
+          <feGaussianBlur stdDeviation="3"/>
+        </filter>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#f14a)"/>
+      <g fill="#fff7ee">
+        <circle cx="118" cy="92" r="4" opacity=".8"/>
+        <circle cx="396" cy="120" r="3" opacity=".6"/>
+        <circle cx="452" cy="392" r="4" opacity=".5"/>
+        <circle cx="92" cy="300" r="3" opacity=".45"/>
+        <circle cx="322" cy="64" r="2.5" opacity=".5"/>
+      </g>
+      <g fill="none" stroke-linecap="round">
+        <path d="M-10 336C110 236 250 400 522 246" stroke="#c4521a" stroke-width="58" opacity=".55" filter="url(#f14b)"/>
+        <path d="M-10 336C110 236 250 400 522 246" stroke="#ffcaa0" stroke-width="14" opacity=".7" filter="url(#f14s)"/>
+        <path d="M-10 248C130 156 292 322 522 172" stroke="#7fdcc0" stroke-width="40" opacity=".38" filter="url(#f14b)"/>
+        <path d="M-10 248C130 156 292 322 522 172" stroke="#b7f3d8" stroke-width="9" opacity=".55" filter="url(#f14s)"/>
+        <path d="M-10 414C150 330 322 466 522 336" stroke="#f0a45c" stroke-width="34" opacity=".3" filter="url(#f14b)"/>
+      </g>`,
+  },
+  {
+    name: 'Anelli',
+    note: 'Due anelli che si intrecciano: il collegamento tra casa e telecomando.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <circle cx="200" cy="256" r="112" fill="none" stroke="#c4521a" stroke-width="36"/>
+      <circle cx="312" cy="256" r="112" fill="none" stroke="#1c1612" stroke-width="36"/>
+      <path d="M244.6 174.7A112 112 0 0 1 267.4 337.3" fill="none" stroke="#c4521a" stroke-width="36"/>
+      <path d="M267.4 174.7A112 112 0 0 0 244.6 337.3" fill="none" stroke="#1c1612" stroke-width="36"/>`,
+  },
+];
+
+const grid = document.getElementById('grid');
+const wrap = (inner, size) =>
+  `<svg viewBox="0 0 512 512" width="${size}" height="${size}" role="img">${inner}</svg>`;
+
+grid.innerHTML = ICONS.map((icon, index) => `
+  <article class="card">
+    <div class="big">${wrap(icon.svg, 168)}</div>
+    <div class="sizes">
+      ${wrap(icon.svg, 40)}
+      ${wrap(icon.svg, 28)}
+      ${wrap(icon.svg, 20)}
+      <span>40·28·20</span>
+    </div>
+    <div class="row">
+      <div class="name"><span class="num">${index + 1}</span>${icon.name}</div>
+    </div>
+    <p class="note">${icon.note}</p>
+  </article>`).join('');
+
+const tiny = new URLSearchParams(location.search).has('tiny');
+if (tiny) {
+  document.querySelector('header h1').textContent = 'Leggibilità reale';
+  grid.style.gridTemplateColumns = 'auto auto';
+  grid.style.gap = '10px';
+  const strip = (bg) => `<div style="display:grid;gap:7px;padding:10px;border-radius:16px;background:${bg}">${
+    ICONS.map((icon) => `<div style="display:flex;gap:8px;align-items:center">${wrap(icon.svg, 34)}${wrap(icon.svg, 22)}</div>`).join('')
+  }</div>`;
+  grid.innerHTML = `
+    <div class="card" style="background:#f4efe6;border:0;box-shadow:none">${strip('#fff')}</div>
+    <div class="card" style="background:#0d0d0f;border:0">${strip('#0d0d0f')}</div>`;
+}
+
+const big = new URLSearchParams(location.search).get('big');
+if (big) {
+  document.querySelector('header h1').textContent = 'Dettaglio';
+  grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+  grid.innerHTML = big.split(',').map((n) => {
+    const icon = ICONS[Number(n) - 1];
+    return `<article class="card">
+      <div class="big">${wrap(icon.svg, 300)}</div>
+      <div class="sizes" style="justify-content:flex-start;gap:12px">
+        ${wrap(icon.svg, 64)}${wrap(icon.svg, 48)}${wrap(icon.svg, 32)}${wrap(icon.svg, 22)}
+      </div>
+      <div class="name"><span class="num">${n}</span>${icon.name}</div>
+    </article>`;
+  }).join('');
+}
+</script>
+</body>
+</html>

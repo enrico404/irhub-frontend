@@ -19,7 +19,7 @@ npm run install-hooks
 npm run dev
 ```
 
-Il dev server resta su `http://127.0.0.1:5173` e inoltra `/api` a `http://127.0.0.1:8000`. Avviare prima il backend, poi aprire quella pagina: deve comparire **ok**.
+Per usare l'app dal telefono basta avviare il backend: stampa un indirizzo `http://192.168.x.x:8000` da aprire sullo stesso Wi-Fi. `npm run dev` serve solo mentre si modifica l'interfaccia. Ascolta sulla rete di casa, porta `5173`, e inoltra `/api` a `http://127.0.0.1:8000`. Dopo una modifica visibile, `npm run build` aggiorna la pagina servita dal backend.
 
 `npm run install-hooks` installa l'hook Git `pre-commit`, che esegue lint e test.
 
@@ -36,7 +36,7 @@ Senza `make` i comandi sono gli script npm: `dev`, `test`, `lint`, `build`, `pre
 | Comando | Effetto |
 | --- | --- |
 | `install` | `npm install` e hook Git |
-| `dev` | Vite su `127.0.0.1:5173` |
+| `dev` | Vite sulla rete di casa, porta `5173` |
 | `test` | Vitest |
 | `lint` | ESLint e `vue-tsc` |
 | `build` | Type check e build di produzione in `dist/` |

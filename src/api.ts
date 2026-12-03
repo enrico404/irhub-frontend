@@ -33,18 +33,60 @@ export interface Remote {
   id: string
   device_id: string
   name: string
+  icon: string
+  sensor_id?: string | null
+  target_c?: number
+  fan_level?: string
 }
 
 export interface Code {
   id: string
   remote_id: string
   name: string
+  frame_hex: string
 }
 
 export interface Sensor {
   id: string
   name: string
   adapter_type: string
+  config?: Record<string, unknown>
+}
+
+export interface Reading {
+  id: string
+  sensor_id: string
+  temperature_c: number
+  humidity_pct: number | null
+  recorded_at: string
+}
+
+export interface TapoChild {
+  child_id: string
+  name: string
+  model: string
+  temperature_c: number | null
+  humidity_pct: number | null
+}
+
+export interface RoutineTrigger {
+  id?: string
+  weekdays: number[]
+  hour: number
+  minute: number
+}
+
+export interface RoutineStep {
+  position?: number
+  type: string
+  params: Record<string, unknown>
+}
+
+export interface RoutineRun {
+  id: string
+  outcome: string
+  error_detail: string | null
+  started_at: string
 }
 
 export interface Routine {
@@ -52,6 +94,12 @@ export interface Routine {
   name: string
   enabled: boolean
   timezone: string
+  missed_policy?: string
+  recover_within_minutes?: number | null
+  triggers: RoutineTrigger[]
+  steps: RoutineStep[]
+  next_run_at: string | null
+  recent_runs: RoutineRun[]
 }
 
 export interface FollowProfile {
@@ -67,6 +115,11 @@ export interface FollowStatus {
   profile_id: string
   state: string
   detail: string | null
+  health?: string
+  sensor_c?: number | null
+  reported_c?: number | null
+  sent_at?: string | null
+  activated_at?: string | null
 }
 
 export interface EventRow {
@@ -75,6 +128,7 @@ export interface EventRow {
   level: string
   category: string
   message: string
+  data?: Record<string, unknown>
 }
 
 export function readToken(): string {
@@ -125,6 +179,13 @@ export function createDevice(ip: string, name: string): Promise<Device> {
   return request('/api/devices', { method: 'POST', body: JSON.stringify({ ip, name }) })
 }
 
+export function provisionWifi(ssid: string, password: string, security: number): Promise<{ accepted: boolean }> {
+  return request('/api/devices/provision-wifi', {
+    method: 'POST',
+    body: JSON.stringify({ ssid, password, security }),
+  })
+}
+
 export function testDevice(id: string): Promise<{ online: boolean }> {
   return request(`/api/devices/${id}/test`, { method: 'POST' })
 }
@@ -137,11 +198,31 @@ export function listRemotes(deviceId: string): Promise<Remote[]> {
   return request(`/api/devices/${deviceId}/remotes`)
 }
 
-export function createRemote(deviceId: string, name: string): Promise<Remote> {
+export function createRemote(deviceId: string, name: string, icon = 'remote'): Promise<Remote> {
   return request(`/api/devices/${deviceId}/remotes`, {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, icon }),
   })
+}
+
+export function updateRemote(
+  id: string,
+  patch: { name?: string; sensorId?: string | null; targetC?: number; fanLevel?: string },
+): Promise<Remote> {
+  return request(`/api/remotes/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      name: patch.name ?? null,
+      sensor_id: patch.sensorId && patch.sensorId.length > 0 ? patch.sensorId : null,
+      clear_sensor: patch.sensorId === null || patch.sensorId === '',
+      target_c: patch.targetC ?? null,
+      fan_level: patch.fanLevel ?? null,
+    }),
+  })
+}
+
+export function deleteRemote(id: string): Promise<void> {
+  return request(`/api/remotes/${id}`, { method: 'DELETE' })
 }
 
 export function listCodes(remoteId: string): Promise<Code[]> {
@@ -151,12 +232,27 @@ export function listCodes(remoteId: string): Promise<Code[]> {
 export function learnCode(remoteId: string, name: string): Promise<Code> {
   return request(`/api/remotes/${remoteId}/learn`, {
     method: 'POST',
-    body: JSON.stringify({ name, timeout: 30 }),
+    body: JSON.stringify({ name, timeout: 60 }),
   })
+}
+
+export function cancelLearn(remoteId: string): Promise<void> {
+  return request(`/api/remotes/${remoteId}/learn/cancel`, { method: 'POST' })
 }
 
 export function sendCode(codeId: string): Promise<void> {
   return request(`/api/codes/${codeId}/send`, { method: 'POST' })
+}
+
+export function sendRaw(deviceId: string, frameHex: string): Promise<void> {
+  return request(`/api/devices/${deviceId}/send`, {
+    method: 'POST',
+    body: JSON.stringify({ frame_hex: frameHex }),
+  })
+}
+
+export function deleteCode(codeId: string): Promise<void> {
+  return request(`/api/codes/${codeId}`, { method: 'DELETE' })
 }
 
 export function listRoutines(): Promise<Routine[]> {
@@ -165,20 +261,52 @@ export function listRoutines(): Promise<Routine[]> {
 
 export function createRoutine(input: {
   name: string
-  hour: number
-  minute: number
-  weekdays: number[]
-  codeId: string
+  triggers: { weekdays: number[]; hour: number; minute: number }[]
+  steps: { type: string; params: Record<string, unknown> }[]
+  recoverWithinMinutes?: number | null
 }): Promise<Routine> {
   return request('/api/routines', {
     method: 'POST',
-    body: JSON.stringify({
-      name: input.name,
-      timezone: 'Europe/Rome',
-      missed_policy: 'skip',
-      triggers: [{ weekdays: input.weekdays, hour: input.hour, minute: input.minute }],
-      steps: [{ type: 'send_code', params: { code_id: input.codeId } }],
-    }),
+    body: JSON.stringify(routineBody(input)),
+  })
+}
+
+export function replaceRoutine(
+  id: string,
+  input: {
+    name: string
+    triggers: { weekdays: number[]; hour: number; minute: number }[]
+    steps: { type: string; params: Record<string, unknown> }[]
+    recoverWithinMinutes?: number | null
+  },
+): Promise<Routine> {
+  return request(`/api/routines/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(routineBody(input)),
+  })
+}
+
+function routineBody(input: {
+  name: string
+  triggers: { weekdays: number[]; hour: number; minute: number }[]
+  steps: { type: string; params: Record<string, unknown> }[]
+  recoverWithinMinutes?: number | null
+}): Record<string, unknown> {
+  const recover = input.recoverWithinMinutes ?? null
+  return {
+    name: input.name,
+    timezone: 'Europe/Rome',
+    missed_policy: recover === null ? 'skip' : 'recover',
+    recover_within_minutes: recover,
+    triggers: input.triggers,
+    steps: input.steps,
+  }
+}
+
+export function setRoutineEnabled(id: string, enabled: boolean): Promise<Routine> {
+  return request(`/api/routines/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
   })
 }
 
@@ -224,6 +352,10 @@ export function createProfile(input: {
   deviceId: string
   sensorId: string
   codecId: string
+  mode?: 'live' | 'dry_run'
+  enabled?: boolean
+  intervalSeconds?: number
+  activationCodeId?: string
 }): Promise<FollowProfile> {
   return request('/api/follow-me', {
     method: 'POST',
@@ -232,10 +364,20 @@ export function createProfile(input: {
       device_id: input.deviceId,
       sensor_id: input.sensorId,
       codec_id: input.codecId,
-      mode: 'dry_run',
-      enabled: false,
+      mode: input.mode ?? 'dry_run',
+      enabled: input.enabled ?? false,
+      interval_seconds: input.intervalSeconds ?? 60,
+      activation_code_id: input.activationCodeId ?? null,
     }),
   })
+}
+
+export function activateFollow(id: string): Promise<FollowStatus> {
+  return request(`/api/follow-me/${id}/activate`, { method: 'POST' })
+}
+
+export function deleteProfile(id: string): Promise<void> {
+  return request(`/api/follow-me/${id}`, { method: 'DELETE' })
 }
 
 export function setProfileEnabled(id: string, enabled: boolean): Promise<FollowProfile> {
@@ -246,6 +388,84 @@ export function followStatus(): Promise<FollowStatus[]> {
   return request('/api/follow-me/status')
 }
 
-export function listEvents(): Promise<EventRow[]> {
-  return request('/api/events')
+export function createLookupTable(
+  name: string,
+  rows: { temperature_c: number; frame_hex: string }[],
+): Promise<{ id: string }> {
+  return request('/api/codecs', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      type: 'lookup_table',
+      config: { tolerance_c: 1, rows },
+    }),
+  })
+}
+
+export function createMideaFollowMeCodec(
+  name: string,
+  tailByte = 0x6e,
+): Promise<{ id: string }> {
+  return request('/api/codecs', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      type: 'protocol',
+      config: { protocol: 'midea_follow_me', tail_byte: tailByte },
+    }),
+  })
+}
+
+export interface TapoHub {
+  ip: string
+  mac: string
+  model: string
+  name: string
+}
+
+export function discoverTapoHubs(): Promise<TapoHub[]> {
+  return request('/api/sensors/tapo/hubs', {
+    method: 'POST',
+    body: JSON.stringify({ timeout: 5 }),
+  })
+}
+
+export interface TapoAccount {
+  host: string
+  username: string
+  password_set: boolean
+}
+
+export function savedTapoAccount(): Promise<TapoAccount | null> {
+  return request('/api/sensors/tapo/account')
+}
+
+export function discoverTapo(host: string, username: string, password = ''): Promise<TapoChild[]> {
+  return request('/api/sensors/tapo', {
+    method: 'POST',
+    body: JSON.stringify({ host, username, password }),
+  })
+}
+
+export function createTapoSensor(name: string, host: string, username: string, password: string, childId: string): Promise<Sensor> {
+  return request('/api/sensors', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      adapter_type: 'tapo',
+      config: { host, username, password, child_id: childId },
+    }),
+  })
+}
+
+export function pollSensor(sensorId: string): Promise<Reading> {
+  return request(`/api/sensors/${sensorId}/poll`, { method: 'POST' })
+}
+
+export function listReadings(sensorId: string): Promise<Reading[]> {
+  return request(`/api/sensors/${sensorId}/readings?hours=6`)
+}
+
+export function listEvents(limit = 100): Promise<EventRow[]> {
+  return request(`/api/events?limit=${limit}`)
 }

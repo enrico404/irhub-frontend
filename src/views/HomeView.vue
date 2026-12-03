@@ -1,21 +1,31 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { fetchHealth, listEvents, type EventRow } from '../api'
+import { fetchHealth, listDevices, listEvents, listSensors, type Device, type EventRow, type Sensor } from '../api'
+import { RECENT_EVENTS, describeEvent } from '../eventText'
+import { useLiveRefresh } from '../live'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const loading = ref(true)
 const error = ref(false)
 const status = ref('')
 const events = ref<EventRow[]>([])
+const devices = ref<Device[]>([])
+const sensors = ref<Sensor[]>([])
 
-const shortcuts = [
-  { to: '/routines', label: 'routines.title' },
-  { to: '/log', label: 'log.title' },
-  { to: '/settings', label: 'settings.title' },
-] as const
+const names = computed(() => ({ devices: devices.value, sensors: sensors.value, remotes: [] }))
+
+function phrase(event: EventRow): string {
+  return describeEvent(event, names.value, t, te)
+}
+
+function levelLabel(level: string): string {
+  if (level === 'ERROR') return 'Errore'
+  if (level === 'WARNING') return 'Attenzione'
+  return 'Info'
+}
 
 function when(value: string): string {
   const date = new Date(value)
@@ -28,22 +38,32 @@ function when(value: string): string {
   })
 }
 
-onMounted(async () => {
+async function refresh(initial = false): Promise<void> {
   try {
     const body = await fetchHealth()
     status.value = typeof body.status === 'string' ? body.status : ''
+    error.value = false
   } catch {
-    error.value = true
+    if (initial) error.value = true
   } finally {
-    loading.value = false
+    if (initial) loading.value = false
   }
   try {
-    const rows = await listEvents()
-    events.value = Array.isArray(rows) ? rows.slice(0, 4) : []
+    const [rows, loadedDevices, loadedSensors] = await Promise.all([
+      listEvents(RECENT_EVENTS),
+      listDevices(),
+      listSensors(),
+    ])
+    events.value = Array.isArray(rows) ? rows.slice(0, RECENT_EVENTS) : []
+    if (Array.isArray(loadedDevices)) devices.value = loadedDevices
+    if (Array.isArray(loadedSensors)) sensors.value = loadedSensors
   } catch {
-    events.value = []
+    if (initial) events.value = []
   }
-})
+}
+
+onMounted(() => void refresh(true))
+useLiveRefresh(() => refresh(false))
 </script>
 
 <template>
@@ -76,8 +96,31 @@ onMounted(async () => {
       ><i
         class="dot"
         aria-hidden="true"
-      /><span data-testid="health-status">{{ status }}</span></span>
+      />{{ status === 'ok' ? t('health.ready') : status }}<span
+        class="sr-only"
+        data-testid="health-status"
+      >{{ status }}</span></span>
     </section>
+    <nav
+      class="launch"
+      :aria-label="t('home.sections')"
+    >
+      <RouterLink
+        class="launch-main"
+        to="/devices"
+      >
+        <span>{{ t('home.startKicker') }}</span>
+        <strong>{{ t('home.start') }}</strong>
+      </RouterLink>
+      <RouterLink to="/remotes">
+        <span>Condizionatore</span>
+        <strong>{{ t('nav.remotes') }}</strong>
+      </RouterLink>
+      <RouterLink to="/keys">
+        <span>TV e altro</span>
+        <strong>{{ t('nav.keys') }}</strong>
+      </RouterLink>
+    </nav>
     <h2 class="section-title">
       {{ t('home.recent') }}
     </h2>
@@ -99,22 +142,10 @@ onMounted(async () => {
         <span
           class="chip"
           :data-level="event.level"
-        >{{ event.level }}</span>
-        <strong>{{ event.message }}</strong>
+        >{{ levelLabel(event.level) }}</span>
+        <strong>{{ phrase(event) }}</strong>
         <span class="meta">{{ when(event.logged_at) }} · {{ event.category }}</span>
       </li>
     </ul>
-    <nav
-      class="chips"
-      :aria-label="t('home.sections')"
-    >
-      <RouterLink
-        v-for="item in shortcuts"
-        :key="item.to"
-        :to="item.to"
-      >
-        {{ t(item.label) }}
-      </RouterLink>
-    </nav>
   </main>
 </template>

@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<title>IRHub · clima + infrarossi</title>
+<style>
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; }
+  body {
+    margin: 0;
+    padding: 26px 30px 28px;
+    background: #f4efe6;
+    color: #1c1612;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  }
+  header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+  h1 {
+    margin: 0;
+    font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -.035em;
+  }
+  header p { margin: 0; color: #6f6258; font-size: 13.5px; }
+  header .tag {
+    margin-left: auto;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f8e4d4;
+    color: #8f3a0c;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card {
+    display: grid;
+    gap: 9px;
+    padding: 11px 11px 10px;
+    border: 1px solid rgb(28 22 18 / 12%);
+    border-radius: 18px;
+    background: #fffaf3;
+    box-shadow: 0 8px 20px rgb(62 32 12 / 6%);
+  }
+  .big { display: grid; place-items: center; }
+  .big svg { width: 100%; height: auto; display: block; }
+  .sizes { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 2px; }
+  .sizes svg { display: block; }
+  .sizes span { color: #a1907f; font-size: 10px; font-weight: 700; align-self: center; }
+  .num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    margin-right: 6px;
+    border-radius: 5px;
+    background: #f3eadf;
+    color: #8f3a0c;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    vertical-align: 1px;
+  }
+  .name { font-size: 12.6px; font-weight: 700; letter-spacing: -.01em; }
+  .note { margin: 0; color: #6f6258; font-size: 11.4px; line-height: 1.32; }
+  .row { display: flex; align-items: center; gap: 14px; }
+  .card > .row { padding: 0 1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IRHub · condizionatore + infrarossi</h1>
+  <p>rame #c4521a · crema #f4efe6 · espresso #100e0c · verde display #b7f3d8</p>
+  <span class="tag">512 / 192 / 96 / 48 / 32</span>
+</header>
+<div class="grid" id="grid"></div>
+
+<script>
+const ICONS = [
+  {
+    name: 'Split',
+    note: 'Lo split da parete frontale, con le tre onde IR che escono dalla bocchetta. Il più leggibile.',
+    svg: `
+      <defs>
+        <linearGradient id="c1a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#96380c"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c1a)"/>
+      <rect x="9" y="9" width="494" height="494" rx="108" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3"/>
+      <rect x="72" y="152" width="368" height="140" rx="46" fill="#fdf7ee"/>
+      <g fill="#c4521a" opacity=".2">
+        <rect x="112" y="188" width="288" height="9" rx="4.5"/>
+        <rect x="112" y="210" width="288" height="9" rx="4.5"/>
+      </g>
+      <circle cx="392" cy="192" r="8" fill="#1f8a68"/>
+      <rect x="96" y="274" width="320" height="42" rx="21" fill="#f0a45c"/>
+      <rect x="112" y="290" width="288" height="12" rx="6" fill="#b8470f" opacity=".45"/>
+      <g fill="none" stroke="#fdf7ee" stroke-linecap="round" stroke-width="20">
+        <path d="M216.2 365.4A52 52 0 0 0 295.8 365.4" opacity=".95"/>
+        <path d="M184 392.4A94 94 0 0 0 328 392.4" opacity=".62"/>
+        <path d="M151.8 419.4A136 136 0 0 0 360.2 419.4" opacity=".34"/>
+      </g>`,
+  },
+  {
+    name: 'Split notte',
+    note: 'La stessa unità su espresso: scocca chiara, onde in rame. Molto forte nel dock scuro.',
+    svg: `
+      <defs>
+        <linearGradient id="c2a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#2b2320"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+        <linearGradient id="c2w" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f0a45c"/><stop offset="1" stop-color="#c4521a"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c2a)"/>
+      <rect x="9" y="9" width="494" height="494" rx="108" fill="none" stroke="#f0a45c" stroke-opacity=".16" stroke-width="3"/>
+      <rect x="72" y="152" width="368" height="140" rx="46" fill="#f7f0e6"/>
+      <g fill="#100e0c" opacity=".14">
+        <rect x="112" y="188" width="288" height="9" rx="4.5"/>
+        <rect x="112" y="210" width="288" height="9" rx="4.5"/>
+      </g>
+      <circle cx="392" cy="192" r="8" fill="#b7f3d8"/>
+      <rect x="96" y="274" width="320" height="42" rx="21" fill="#c4521a"/>
+      <rect x="112" y="290" width="288" height="12" rx="6" fill="#7c2b07" opacity=".55"/>
+      <g fill="none" stroke="url(#c2w)" stroke-linecap="round" stroke-width="20">
+        <path d="M216.2 365.4A52 52 0 0 0 295.8 365.4" opacity=".95"/>
+        <path d="M184 392.4A94 94 0 0 0 328 392.4" opacity=".62"/>
+        <path d="M151.8 419.4A136 136 0 0 0 360.2 419.4" opacity=".34"/>
+      </g>`,
+  },
+  {
+    name: 'Flusso',
+    note: 'Unità piena in rame su crema: l\'aria scende in due onde morbide, non in cerchi.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="60" y="130" width="392" height="150" rx="50" fill="#c4521a"/>
+      <g fill="#fdf7ee" opacity=".3">
+        <rect x="100" y="168" width="312" height="10" rx="5"/>
+        <rect x="100" y="192" width="312" height="10" rx="5"/>
+      </g>
+      <rect x="86" y="256" width="340" height="46" rx="23" fill="#96380c"/>
+      <circle cx="392" cy="172" r="8" fill="#b7f3d8"/>
+      <g fill="none" stroke="#c4521a" stroke-width="22" stroke-linecap="round">
+        <path d="M172 356c26 26 26 52 0 78s-26 52 0 78"/>
+        <path d="M256 344c30 30 30 60 0 90s-30 60 0 90" opacity=".72"/>
+        <path d="M344 356c26 26 26 52 0 78s-26 52 0 78" opacity=".45"/>
+      </g>`,
+  },
+  {
+    name: 'Raggi',
+    note: 'Il getto d\'aria come raggi netti: geometrico, quasi un sole che soffia.',
+    svg: `
+      <defs>
+        <linearGradient id="c4a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#241c18"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c4a)"/>
+      <rect x="72" y="120" width="368" height="132" rx="44" fill="#f7f0e6"/>
+      <rect x="96" y="234" width="320" height="40" rx="20" fill="#c4521a"/>
+      <rect x="112" y="248" width="288" height="12" rx="6" fill="#7c2b07" opacity=".5"/>
+      <g stroke="#f0a45c" stroke-width="22" stroke-linecap="round">
+        <path d="M256 316V436"/>
+        <path d="M196 316L160 420"/>
+        <path d="M316 316L352 420"/>
+      </g>
+      <g stroke="#c4521a" stroke-width="18" stroke-linecap="round">
+        <path d="M148 316L112 386" opacity=".55"/>
+        <path d="M364 316L400 386" opacity=".55"/>
+      </g>`,
+  },
+  {
+    name: 'Frecce',
+    note: 'Tre chevron sotto l\'unità: direzione del getto, zero ambiguità sulla funzione.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="64" y="112" width="384" height="146" rx="48" fill="#c4521a"/>
+      <g fill="#fdf7ee" opacity=".26">
+        <rect x="104" y="148" width="304" height="10" rx="5"/>
+        <rect x="104" y="172" width="304" height="10" rx="5"/>
+      </g>
+      <circle cx="396" cy="152" r="8" fill="#b7f3d8"/>
+      <rect x="90" y="244" width="332" height="44" rx="22" fill="#96380c"/>
+      <g fill="none" stroke="#c4521a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M204 332L256 374L308 332"/>
+        <path d="M204 392L256 434L308 392" opacity=".55"/>
+      </g>`,
+  },
+  {
+    name: 'Ventola',
+    note: 'La ventola in primo piano: il movimento, non l\'oggetto. Molto distintiva in una griglia.',
+    svg: `
+      <defs>
+        <linearGradient id="c6a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#96380c"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c6a)"/>
+      <g fill="#fdf7ee" opacity=".95">
+        <ellipse cx="256" cy="176" rx="40" ry="82" transform="rotate(18 256 256)"/>
+        <ellipse cx="256" cy="176" rx="40" ry="82" transform="rotate(108 256 256)"/>
+        <ellipse cx="256" cy="176" rx="40" ry="82" transform="rotate(198 256 256)"/>
+        <ellipse cx="256" cy="176" rx="40" ry="82" transform="rotate(288 256 256)"/>
+      </g>
+      <circle cx="256" cy="256" r="52" fill="#c4521a"/>
+      <circle cx="256" cy="256" r="52" fill="none" stroke="#fdf7ee" stroke-width="12" opacity=".55"/>
+      <circle cx="256" cy="256" r="18" fill="#fdf7ee"/>
+      <g fill="none" stroke="#7c2b07" stroke-width="16" stroke-linecap="round" opacity=".35">
+        <path d="M120 452h44"/><path d="M196 452h120"/><path d="M348 452h44"/>
+      </g>`,
+  },
+  {
+    name: 'Termostato',
+    note: 'Il pannello a parete con la temperatura: il clima raccontato dal display, non dall\'apparecchio.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="140" y="76" width="232" height="360" rx="60" fill="#c4521a"/>
+      <rect x="168" y="106" width="176" height="140" rx="34" fill="#10241c"/>
+      <text x="256" y="196" text-anchor="middle" dominant-baseline="central"
+            font-family="'Segoe UI Variable Display','Segoe UI',sans-serif"
+            font-size="96" font-weight="700" letter-spacing="-5" fill="#b7f3d8">22</text>
+      <circle cx="292" cy="140" r="9" fill="#b7f3d8" opacity=".8"/>
+      <g fill="none" stroke="#b7f3d8" stroke-width="9" stroke-linecap="round" opacity=".55">
+        <path d="M196 274A60 60 0 0 0 316 274"/>
+        <path d="M212 300A36 36 0 0 0 300 300" opacity=".7"/>
+      </g>
+      <circle cx="256" cy="378" r="34" fill="#fdf7ee"/>
+      <circle cx="256" cy="378" r="13" fill="#c4521a"/>`,
+  },
+  {
+    name: 'Prospettiva',
+    note: 'Lo split in tre quarti: volume e profondità, come un oggetto vero appoggiato al muro.',
+    svg: `
+      <defs>
+        <linearGradient id="c8a" x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#8f340b"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c8a)"/>
+      <path d="M110 205L150 165H470L430 205Z" fill="#fffaf3"/>
+      <path d="M430 205L470 165V275L430 315Z" fill="#d9c6b0"/>
+      <rect x="110" y="205" width="320" height="110" rx="26" fill="#fdf7ee"/>
+      <rect x="128" y="272" width="284" height="30" rx="15" fill="#c4521a" opacity=".85"/>
+      <g fill="#c4521a" opacity=".18">
+        <rect x="146" y="228" width="248" height="8" rx="4"/>
+        <rect x="146" y="246" width="248" height="8" rx="4"/>
+      </g>
+      <g fill="none" stroke="#fdf7ee" stroke-linecap="round" stroke-width="19">
+        <path d="M233.2 370.9A48 48 0 0 0 306.8 370.9" opacity=".95"/>
+        <path d="M202.6 396.6A88 88 0 0 0 337.4 396.6" opacity=".62"/>
+        <path d="M172 422.3A128 128 0 0 0 368 422.3" opacity=".34"/>
+      </g>`,
+  },
+  {
+    name: 'Puntamento',
+    note: 'Il telecomando che punta l\'unità: pallino e onde in arrivo. Racconta il gesto d\'uso.',
+    svg: `
+      <defs>
+        <linearGradient id="c9a" x1=".2" y1="0" x2=".8" y2="1">
+          <stop offset="0" stop-color="#241c18"/><stop offset="1" stop-color="#0b0a09"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c9a)"/>
+      <circle cx="104" cy="256" r="34" fill="#e2702f"/>
+      <g fill="none" stroke="#f0a45c" stroke-linecap="round">
+        <path d="M158 196A76 76 0 0 1 158 316" stroke-width="22" opacity=".9"/>
+        <path d="M204 158A132 132 0 0 1 204 354" stroke-width="22" opacity=".55"/>
+        <path d="M250 120A190 190 0 0 1 250 392" stroke-width="22" opacity=".28"/>
+      </g>
+      <rect x="286" y="176" width="164" height="160" rx="40" fill="#f7f0e6"/>
+      <rect x="302" y="256" width="132" height="30" rx="15" fill="#c4521a"/>
+      <g fill="#c4521a" opacity=".2">
+        <rect x="316" y="204" width="104" height="8" rx="4"/>
+        <rect x="316" y="222" width="104" height="8" rx="4"/>
+      </g>
+      <circle cx="420" cy="204" r="7" fill="#b7f3d8"/>`,
+  },
+  {
+    name: 'Stanza',
+    note: 'La casa con lo split dentro: l\'app mette in clima l\'ambiente, non il singolo apparecchio.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <g fill="none" stroke="#c4521a" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M112 258L256 130L400 258"/>
+        <path d="M150 240V396H362V240"/>
+      </g>
+      <rect x="196" y="278" width="120" height="46" rx="18" fill="#c4521a"/>
+      <rect x="206" y="306" width="100" height="14" rx="7" fill="#96380c"/>
+      <g fill="none" stroke="#c4521a" stroke-linecap="round" stroke-width="13">
+        <path d="M218 346A26 26 0 0 0 294 346" opacity=".85"/>
+        <path d="M230 374A50 50 0 0 0 282 374" opacity=".5"/>
+      </g>
+      <circle cx="300" cy="292" r="5" fill="#b7f3d8"/>`,
+  },
+  {
+    name: 'Bocchetta',
+    note: 'Solo la griglia: una fessura con il led e le onde. Il minimo indispensabile, regge a 20 px.',
+    svg: `
+      <defs>
+        <linearGradient id="c11a" x1=".15" y1="0" x2=".85" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#96380c"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="72" y="148" width="368" height="96" rx="48" fill="url(#c11a)"/>
+      <rect x="112" y="180" width="288" height="14" rx="7" fill="#7c2b07" opacity=".4"/>
+      <circle cx="418" cy="172" r="9" fill="#b7f3d8"/>
+      <g fill="none" stroke="#c4521a" stroke-linecap="round" stroke-width="24">
+        <path d="M204 288A64 64 0 0 0 308 288" opacity=".95"/>
+        <path d="M170 342A108 108 0 0 0 342 342" opacity=".55"/>
+        <path d="M136 398A152 152 0 0 0 376 398" opacity=".28"/>
+      </g>`,
+  },
+  {
+    name: 'Neve',
+    note: 'Unità e fiocco: il raffrescamento detto con il simbolo più universale che c\'è.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="76" y="104" width="360" height="128" rx="42" fill="#c4521a"/>
+      <rect x="98" y="206" width="316" height="38" rx="19" fill="#96380c"/>
+      <g fill="#fdf7ee" opacity=".24">
+        <rect x="112" y="138" width="288" height="9" rx="4.5"/>
+        <rect x="112" y="160" width="288" height="9" rx="4.5"/>
+      </g>
+      <g stroke="#c4521a" stroke-width="22" stroke-linecap="round" fill="none">
+        <path d="M256 292V452"/>
+        <path d="M187 332L325 412"/>
+        <path d="M325 332L187 412"/>
+      </g>
+      <g stroke="#c4521a" stroke-width="16" stroke-linecap="round" fill="none">
+        <path d="M256 330L228 302"/><path d="M256 330L284 302"/>
+        <path d="M256 414L228 442"/><path d="M256 414L284 442"/>
+      </g>`,
+  },
+  {
+    name: 'Goccia',
+    note: 'Unità e goccia: deumidificazione e condensa, il lato meno ovvio del condizionatore.',
+    svg: `
+      <defs>
+        <linearGradient id="c13a" x1=".15" y1="0" x2=".85" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#96380c"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#c13a)"/>
+      <rect x="74" y="104" width="364" height="130" rx="44" fill="#fdf7ee"/>
+      <rect x="96" y="212" width="320" height="40" rx="20" fill="#f0a45c"/>
+      <g fill="#c4521a" opacity=".22">
+        <rect x="110" y="140" width="292" height="9" rx="4.5"/>
+        <rect x="110" y="162" width="292" height="9" rx="4.5"/>
+      </g>
+      <circle cx="398" cy="146" r="8" fill="#b7f3d8"/>
+      <path d="M256 296c34 44 56 72 56 100a56 56 0 0 1-112 0c0-28 22-56 56-100z" fill="#fdf7ee"/>
+      <path d="M232 384a24 24 0 0 0 24 24" fill="none" stroke="#c4521a" stroke-width="12" stroke-linecap="round" opacity=".55"/>`,
+  },
+  {
+    name: 'Cassetta',
+    note: 'Il climatizzatore a cassetta da soffitto: pannello quadro, quattro bocchette angolate, griglia al centro.',
+    svg: `
+      <defs>
+        <linearGradient id="c14a" x1=".15" y1="0" x2=".85" y2="1">
+          <stop offset="0" stop-color="#d2631f"/><stop offset="1" stop-color="#8f340b"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="86" y="86" width="340" height="340" rx="56" fill="url(#c14a)"/>
+      <g fill="#fdf7ee">
+        <path d="M116 140h44l40 44h-84z"/>
+        <path d="M396 140v44l-44 40v-84z"/>
+        <path d="M116 372v-44l44-40v84z"/>
+        <path d="M396 372h-44l-40-44h84z"/>
+      </g>
+      <rect x="196" y="196" width="120" height="120" rx="30" fill="#fdf7ee"/>
+      <g stroke="#c4521a" stroke-width="10" stroke-linecap="round" opacity=".55">
+        <path d="M220 232h72"/><path d="M220 256h72"/><path d="M220 280h72"/>
+      </g>
+      <circle cx="256" cy="424" r="9" fill="#b7f3d8"/>`,
+  },
+  {
+    name: 'Tratto',
+    note: 'Solo contorni: unità e onde disegnate a penna. Leggero, adatto a un marchio esteso.',
+    svg: `
+      <rect width="512" height="512" rx="116" fill="#fdf7ee"/>
+      <rect x="86" y="152" width="340" height="132" rx="44" fill="none" stroke="#c4521a" stroke-width="22"/>
+      <path d="M120 264h272" stroke="#c4521a" stroke-width="22" stroke-linecap="round"/>
+      <g fill="none" stroke="#c4521a" stroke-linecap="round" stroke-width="22">
+        <path d="M204 320A64 64 0 0 0 308 320"/>
+        <path d="M164 372A112 112 0 0 0 348 372" opacity=".55"/>
+        <path d="M124 424A160 160 0 0 0 388 424" opacity=".28"/>
+      </g>`,
+  },
+];
+
+const grid = document.getElementById('grid');
+const wrap = (inner, size) =>
+  `<svg viewBox="0 0 512 512" width="${size}" height="${size}" role="img">${inner}</svg>`;
+
+grid.innerHTML = ICONS.map((icon, index) => `
+  <article class="card">
+    <div class="big">${wrap(icon.svg, 168)}</div>
+    <div class="sizes">
+      ${wrap(icon.svg, 40)}
+      ${wrap(icon.svg, 28)}
+      ${wrap(icon.svg, 20)}
+      <span>40·28·20</span>
+    </div>
+    <div class="row">
+      <div class="name"><span class="num">${index + 1}</span>${icon.name}</div>
+    </div>
+    <p class="note">${icon.note}</p>
+  </article>`).join('');
+
+const tiny = new URLSearchParams(location.search).has('tiny');
+if (tiny) {
+  document.querySelector('header h1').textContent = 'Leggibilità reale';
+  grid.style.gridTemplateColumns = 'auto auto';
+  grid.style.gap = '10px';
+  const strip = (bg) => `<div style="display:grid;gap:7px;padding:10px;border-radius:16px;background:${bg}">${
+    ICONS.map((icon) => `<div style="display:flex;gap:8px;align-items:center">${wrap(icon.svg, 34)}${wrap(icon.svg, 22)}</div>`).join('')
+  }</div>`;
+  grid.innerHTML = `
+    <div class="card" style="background:#f4efe6;border:0;box-shadow:none">${strip('#fff')}</div>
+    <div class="card" style="background:#0d0d0f;border:0">${strip('#0d0d0f')}</div>`;
+}
+
+const big = new URLSearchParams(location.search).get('big');
+if (big) {
+  document.querySelector('header h1').textContent = 'Dettaglio';
+  grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+  grid.innerHTML = big.split(',').map((n) => {
+    const icon = ICONS[Number(n) - 1];
+    return `<article class="card">
+      <div class="big">${wrap(icon.svg, 300)}</div>
+      <div class="sizes" style="justify-content:flex-start;gap:12px">
+        ${wrap(icon.svg, 64)}${wrap(icon.svg, 48)}${wrap(icon.svg, 32)}${wrap(icon.svg, 22)}
+      </div>
+      <div class="name"><span class="num">${n}</span>${icon.name}</div>
+    </article>`;
+  }).join('');
+}
+</script>
+</body>
+</html>

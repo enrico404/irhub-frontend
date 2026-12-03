@@ -1,0 +1,393 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import {
+  ApiError,
+  cancelLearn,
+  createRemote,
+  deleteCode,
+  deleteRemote,
+  learnCode,
+  listCodes,
+  listDevices,
+  listRemotes,
+  sendCode,
+  type Code,
+  type Device,
+  type Remote,
+} from '../api'
+import { useLiveRefresh } from '../live'
+
+const { t, te } = useI18n()
+const loading = ref(true)
+const errorKey = ref('')
+const noticeKey = ref('')
+const devices = ref<Device[]>([])
+const remotes = ref<Remote[]>([])
+const codes = ref<Code[]>([])
+const deviceId = ref('')
+const remoteId = ref('')
+const remoteName = ref('')
+const buttonName = ref('')
+const adding = ref(false)
+const busy = ref(false)
+const listening = ref(false)
+const confirmingCode = ref('')
+const confirmingRemote = ref(false)
+
+const selectedRemote = computed(() => remotes.value.find((item) => item.id === remoteId.value))
+const selectedDevice = computed(() => devices.value.find((item) => item.id === deviceId.value))
+
+function showError(error: unknown) {
+  noticeKey.value = ''
+  if (error instanceof ApiError && te(error.translationKey)) errorKey.value = error.translationKey
+  else errorKey.value = 'errors.generic'
+}
+
+async function loadRemotes() {
+  const listed = deviceId.value ? await listRemotes(deviceId.value) : []
+  remotes.value = listed.filter((item) => item.icon !== 'climate')
+  if (!remotes.value.some((item) => item.id === remoteId.value)) {
+    remoteId.value = remotes.value[0]?.id ?? ''
+  }
+}
+
+async function loadCodes() {
+  codes.value = remoteId.value ? await listCodes(remoteId.value) : []
+}
+
+onMounted(async () => {
+  try {
+    devices.value = await listDevices()
+    deviceId.value = devices.value[0]?.id ?? ''
+    if (deviceId.value) {
+      await loadRemotes()
+      await loadCodes()
+    }
+  } catch (error) {
+    showError(error)
+  } finally {
+    loading.value = false
+  }
+})
+
+watch(deviceId, async (id, previous) => {
+  if (!id || id === previous || loading.value) return
+  try {
+    confirmingRemote.value = false
+    await loadRemotes()
+    await loadCodes()
+  } catch (error) {
+    showError(error)
+  }
+})
+
+watch(remoteId, async (id, previous) => {
+  if (id === previous) return
+  confirmingCode.value = ''
+  confirmingRemote.value = false
+  try {
+    await loadCodes()
+  } catch (error) {
+    showError(error)
+  }
+})
+
+useLiveRefresh(async () => {
+  const listed = await listDevices()
+  devices.value = listed
+  if (!listed.some((item) => item.id === deviceId.value)) {
+    deviceId.value = listed[0]?.id ?? ''
+  }
+  await loadRemotes()
+  await loadCodes()
+}, {
+  when: () => !busy.value && !listening.value && !confirmingRemote.value && confirmingCode.value === '',
+})
+
+async function addRemote() {
+  errorKey.value = ''
+  try {
+    const created = await createRemote(deviceId.value, remoteName.value.trim(), 'remote')
+    remoteName.value = ''
+    adding.value = false
+    await loadRemotes()
+    remoteId.value = created.id
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function removeRemote() {
+  if (!remoteId.value) return
+  if (!confirmingRemote.value) {
+    confirmingRemote.value = true
+    return
+  }
+  errorKey.value = ''
+  try {
+    await deleteRemote(remoteId.value)
+    confirmingRemote.value = false
+    await loadRemotes()
+    await loadCodes()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function learn() {
+  if (!remoteId.value || busy.value) return
+  const name = buttonName.value.trim()
+  if (!name) return
+  errorKey.value = ''
+  noticeKey.value = 'keys.listening'
+  busy.value = true
+  listening.value = true
+  const previous = codes.value.filter((code) => code.name === name).map((code) => code.id)
+  try {
+    const created = await learnCode(remoteId.value, name)
+    for (const id of previous) {
+      if (id !== created.id) await deleteCode(id)
+    }
+    buttonName.value = ''
+    await loadCodes()
+    noticeKey.value = 'keys.learned'
+  } catch (error) {
+    showError(error)
+  } finally {
+    listening.value = false
+    busy.value = false
+  }
+}
+
+async function cancelListening() {
+  if (!remoteId.value) return
+  try {
+    await cancelLearn(remoteId.value)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function send(code: Code) {
+  if (busy.value) return
+  errorKey.value = ''
+  noticeKey.value = ''
+  busy.value = true
+  try {
+    await sendCode(code.id)
+    noticeKey.value = 'keys.sent'
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeCode(code: Code) {
+  if (confirmingCode.value !== code.id) {
+    confirmingCode.value = code.id
+    return
+  }
+  errorKey.value = ''
+  try {
+    await deleteCode(code.id)
+    confirmingCode.value = ''
+    await loadCodes()
+  } catch (error) {
+    showError(error)
+  }
+}
+</script>
+
+<template>
+  <main class="screen">
+    <header class="page-head">
+      <p class="eyebrow">
+        {{ t('app.eyebrow') }}
+      </p>
+      <h1>{{ t('keys.title') }}</h1>
+      <p class="lead">
+        {{ t('keys.lead') }}
+      </p>
+    </header>
+    <p
+      v-if="loading"
+      class="banner"
+      role="status"
+    >
+      {{ t('common.loading') }}
+    </p>
+    <p
+      v-if="errorKey"
+      class="banner banner-alert"
+      role="alert"
+    >
+      {{ t(errorKey) }}
+    </p>
+    <p
+      v-else-if="noticeKey"
+      class="banner"
+      role="status"
+    >
+      {{ t(noticeKey) }}
+    </p>
+    <section
+      v-if="!loading && devices.length === 0"
+      class="empty"
+    >
+      <strong>{{ t('keys.emptyDevices') }}</strong>
+    </section>
+    <template v-else-if="!loading">
+      <div
+        class="chips"
+        :aria-label="t('remotes.device')"
+      >
+        <button
+          v-for="device in devices"
+          :key="device.id"
+          class="chip chip-button"
+          :class="{ 'is-on': device.id === deviceId }"
+          type="button"
+          @click="deviceId = device.id"
+        >
+          {{ device.name }}
+        </button>
+      </div>
+      <div
+        class="chips"
+        :aria-label="t('keys.title')"
+      >
+        <button
+          v-for="remote in remotes"
+          :key="remote.id"
+          class="chip chip-button"
+          :class="{ 'is-on': remote.id === remoteId }"
+          type="button"
+          @click="remoteId = remote.id"
+        >
+          {{ remote.name }}
+        </button>
+        <button
+          class="chip chip-button"
+          type="button"
+          @click="adding = !adding"
+        >
+          {{ t('keys.add') }}
+        </button>
+      </div>
+      <form
+        v-if="adding"
+        class="panel"
+        @submit.prevent="addRemote"
+      >
+        <label class="field">
+          <span>{{ t('common.name') }}</span>
+          <input
+            v-model="remoteName"
+            required
+          >
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="!deviceId"
+        >
+          {{ t('common.add') }}
+        </button>
+      </form>
+      <p
+        v-if="remotes.length === 0"
+        class="empty"
+      >
+        <strong>{{ t('keys.emptyRemote') }}</strong>
+      </p>
+      <template v-else-if="selectedRemote">
+        <section
+          class="remote"
+          :aria-label="selectedRemote.name"
+        >
+          <p class="remote-caption">
+            {{ selectedRemote.name }}
+            <span>{{ t('keys.from') }} {{ selectedDevice?.name }}</span>
+          </p>
+          <p
+            v-if="codes.length === 0"
+            class="lcd-follow"
+          >
+            {{ t('keys.emptyButtons') }}
+          </p>
+          <div
+            v-else
+            class="keypad"
+          >
+            <button
+              v-for="code in codes"
+              :key="code.id"
+              class="remote-key"
+              type="button"
+              :disabled="busy"
+              @click="send(code)"
+            >
+              {{ code.name }}
+            </button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>{{ t('keys.learn') }}</h2>
+          <form @submit.prevent="learn">
+            <label class="field">
+              <span>{{ t('keys.button') }}</span>
+              <input
+                v-model="buttonName"
+                required
+                :disabled="busy"
+              >
+            </label>
+            <button
+              class="btn btn-primary"
+              type="submit"
+              :disabled="busy"
+            >
+              {{ t('keys.learn') }}
+            </button>
+            <button
+              v-if="listening"
+              class="btn"
+              type="button"
+              @click="cancelListening"
+            >
+              {{ t('keys.cancel') }}
+            </button>
+          </form>
+          <ul class="stack">
+            <li
+              v-for="code in codes"
+              :key="code.id"
+              class="card"
+            >
+              <div class="card-head">
+                <strong>{{ code.name }}</strong>
+                <button
+                  class="btn btn-danger"
+                  type="button"
+                  @click="removeCode(code)"
+                >
+                  {{ confirmingCode === code.id ? t('common.confirmDelete') : t('common.delete') }}
+                </button>
+              </div>
+            </li>
+          </ul>
+          <button
+            class="btn btn-danger"
+            type="button"
+            @click="removeRemote"
+          >
+            {{ confirmingRemote ? t('common.confirmDelete') : t('keys.removeRemote') }}
+          </button>
+        </section>
+      </template>
+    </template>
+  </main>
+</template>

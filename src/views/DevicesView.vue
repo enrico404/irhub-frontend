@@ -8,19 +8,28 @@ import {
   deleteDevice,
   discoverDevices,
   listDevices,
+  provisionWifi,
   testDevice,
   type Device,
   type DiscoveredDevice,
 } from '../api'
+import { useLiveRefresh } from '../live'
 
 const { t, te } = useI18n()
 const loading = ref(true)
+const discovering = ref(false)
+const searched = ref(false)
 const errorKey = ref('')
 const notice = ref('')
 const devices = ref<Device[]>([])
 const found = ref<DiscoveredDevice[]>([])
+const foundNames = ref<Record<string, string>>({})
 const name = ref('')
 const ip = ref('')
+const ssid = ref('')
+const wifiPassword = ref('')
+const security = ref(3)
+const provisioning = ref(false)
 const confirmingId = ref('')
 
 function showError(error: unknown) {
@@ -43,6 +52,27 @@ onMounted(async () => {
   }
 })
 
+useLiveRefresh(() => reload(), {
+  when: () => !discovering.value && !provisioning.value,
+})
+
+async function joinWifi() {
+  errorKey.value = ''
+  notice.value = ''
+  provisioning.value = true
+  const password = wifiPassword.value
+  wifiPassword.value = ''
+  try {
+    await provisionWifi(ssid.value.trim(), password, security.value)
+    ssid.value = ''
+    notice.value = t('devices.wifiSent')
+  } catch (error) {
+    showError(error)
+  } finally {
+    provisioning.value = false
+  }
+}
+
 async function addDevice() {
   errorKey.value = ''
   try {
@@ -57,8 +87,38 @@ async function addDevice() {
 
 async function discover() {
   errorKey.value = ''
+  notice.value = ''
+  discovering.value = true
   try {
     found.value = await discoverDevices()
+    searched.value = true
+    for (const item of found.value) {
+      if (!foundNames.value[item.mac]) foundNames.value[item.mac] = item.name || 'BroadLink'
+    }
+  } catch (error) {
+    showError(error)
+  } finally {
+    discovering.value = false
+  }
+}
+
+function alreadySaved(item: DiscoveredDevice): boolean {
+  return devices.value.some((device) => device.mac === item.mac || device.ip === item.ip)
+}
+
+function modelLabel(model: string): string {
+  if (model === 'rm4_mini') return 'RM4 mini'
+  if (model === 'rm3_mini') return 'RM3 mini'
+  return 'BroadLink'
+}
+
+async function addFound(item: DiscoveredDevice) {
+  errorKey.value = ''
+  const label = (foundNames.value[item.mac] || item.name || 'BroadLink').trim()
+  if (!label) return
+  try {
+    await createDevice(item.ip, label)
+    await reload()
   } catch (error) {
     showError(error)
   }
@@ -162,11 +222,131 @@ async function remove(device: Device) {
         </li>
       </ul>
     </section>
+    <section class="panel panel-accent">
+      <h2>{{ t('devices.discover') }}</h2>
+      <p class="help">
+        {{ t('devices.discoverLead') }}
+      </p>
+      <button
+        class="btn btn-primary"
+        type="button"
+        :disabled="discovering"
+        @click="discover"
+      >
+        {{ discovering ? t('devices.searching') : t('devices.discover') }}
+      </button>
+      <p
+        v-if="searched && !discovering && found.length === 0"
+        class="empty"
+      >
+        <strong>{{ t('devices.noneFound') }}</strong>
+      </p>
+      <ul class="stack">
+        <li
+          v-for="item in found"
+          :key="item.mac"
+          class="card"
+        >
+          <div class="card-main">
+            <strong>{{ modelLabel(item.model) }}</strong>
+            <span class="meta">{{ item.ip }}</span>
+          </div>
+          <p
+            v-if="item.locked"
+            class="banner banner-alert"
+          >
+            {{ t('devices.locked') }}
+          </p>
+          <p
+            v-else-if="alreadySaved(item)"
+            class="meta"
+          >
+            {{ t('devices.already') }}
+          </p>
+          <form
+            v-else
+            class="found-add"
+            @submit.prevent="addFound(item)"
+          >
+            <label class="field">
+              <span>{{ t('devices.foundName') }}</span>
+              <input
+                v-model="foundNames[item.mac]"
+                required
+              >
+            </label>
+            <button
+              class="btn btn-primary"
+              type="submit"
+            >
+              {{ t('common.add') }}
+            </button>
+          </form>
+        </li>
+      </ul>
+    </section>
+    <form
+      class="panel"
+      @submit.prevent="joinWifi"
+    >
+      <h2>{{ t('devices.wifiTitle') }}</h2>
+      <p class="help">
+        {{ t('devices.wifiLead') }}
+      </p>
+      <ol class="steps">
+        <li>
+          <b>1</b><span>{{ t('devices.wifiStep1') }}</span>
+        </li>
+        <li>
+          <b>2</b><span>{{ t('devices.wifiStep2') }}</span>
+        </li>
+        <li>
+          <b>3</b><span>{{ t('devices.wifiStep3') }}</span>
+        </li>
+      </ol>
+      <label class="field">
+        <span>{{ t('devices.ssid') }}</span>
+        <input
+          v-model="ssid"
+          name="home-ssid"
+          autocomplete="off"
+          required
+        >
+      </label>
+      <label class="field">
+        <span>{{ t('devices.wifiPassword') }}</span>
+        <input
+          v-model="wifiPassword"
+          name="home-wifi-password"
+          type="password"
+          autocomplete="off"
+        >
+      </label>
+      <label class="field">
+        <span>{{ t('devices.security') }}</span>
+        <select v-model.number="security">
+          <option
+            v-for="mode in [3, 4, 2, 1, 0]"
+            :key="mode"
+            :value="mode"
+          >
+            {{ t(`devices.security${mode}`) }}
+          </option>
+        </select>
+      </label>
+      <button
+        class="btn btn-primary"
+        type="submit"
+        :disabled="provisioning"
+      >
+        {{ provisioning ? t('devices.joining') : t('devices.join') }}
+      </button>
+    </form>
     <form
       class="panel"
       @submit.prevent="addDevice"
     >
-      <h2>{{ t('common.add') }}</h2>
+      <h2>{{ t('devices.manual') }}</h2>
       <label class="field">
         <span>{{ t('common.name') }}</span>
         <input
@@ -190,27 +370,6 @@ async function remove(device: Device) {
       >
         {{ t('common.add') }}
       </button>
-      <button
-        class="btn btn-ghost"
-        type="button"
-        @click="discover"
-      >
-        {{ t('devices.discover') }}
-      </button>
     </form>
-    <ul class="stack">
-      <li
-        v-for="item in found"
-        :key="item.mac"
-        class="card"
-      >
-        <strong>{{ item.name }}</strong>
-        <span class="meta">{{ item.ip }}</span>
-        <span
-          v-if="item.locked"
-          class="banner banner-alert"
-        >{{ t('devices.locked') }}</span>
-      </li>
-    </ul>
   </main>
 </template>

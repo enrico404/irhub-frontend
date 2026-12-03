@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'home' | 'rm' | 'keys' | 'clock' | 'feel' | 'log' | 'more'
+  name: 'home' | 'rm' | 'keys' | 'climate' | 'clock' | 'feel' | 'log' | 'more'
 }>()
 </script>
 
@@ -21,6 +21,10 @@ defineProps<{
     <path
       v-else-if="name === 'keys'"
       d="M7 7h4v4H7zM13 7h4v4h-4zM7 13h4v4H7zM13 13h4v4h-4z"
+    />
+    <path
+      v-else-if="name === 'climate'"
+      d="M12 3v4M12 17v4M5 12H3M21 12h-2M7 7l-1.5-1.5M18.5 18.5 17 17M7 17l-1.5 1.5M18.5 5.5 17 7M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
     />
     <path
       v-else-if="name === 'clock'"
