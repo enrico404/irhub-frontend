@@ -122,4 +122,49 @@ describe('HomeView', () => {
 
     wrapper.unmount()
   })
+
+  it('names the air conditioner a signal was sent to', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const path = String(url)
+        if (path.startsWith('/api/health')) return ok({ status: 'ok' })
+        if (path.startsWith('/api/events')) {
+          return ok([
+            {
+              id: '1',
+              logged_at: new Date().toISOString(),
+              level: 'INFO',
+              category: 'send',
+              message: 'send.ok',
+              data: { remote_id: 'rem', device_id: 'dev', name: 'clima 20' },
+            },
+          ])
+        }
+        if (path === '/api/devices') {
+          return ok([
+            {
+              id: 'dev',
+              name: 'Remote Camera',
+              ip: '192.168.1.125',
+              mac: 'aa',
+              model: 'rm3_mini',
+              auth_state: 'authenticated',
+            },
+          ])
+        }
+        if (path === '/api/devices/dev/remotes') {
+          return ok([{ id: 'rem', device_id: 'dev', name: 'Condizionatore Camera', icon: 'climate' }])
+        }
+        return ok([])
+      }),
+    )
+
+    const wrapper = mountHome()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Inviato a Condizionatore Camera: clima 20')
+    expect(wrapper.text()).not.toContain('sconosciuto')
+    wrapper.unmount()
+  })
 })

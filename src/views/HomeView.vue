@@ -3,7 +3,17 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
-import { fetchHealth, listDevices, listEvents, listSensors, type Device, type EventRow, type Sensor } from '../api'
+import {
+  fetchHealth,
+  listClimateRemotes,
+  listDevices,
+  listEvents,
+  listSensors,
+  type Device,
+  type EventRow,
+  type Remote,
+  type Sensor,
+} from '../api'
 import { RECENT_EVENTS, describeEvent } from '../eventText'
 import { useLiveRefresh } from '../live'
 
@@ -14,8 +24,13 @@ const status = ref('')
 const events = ref<EventRow[]>([])
 const devices = ref<Device[]>([])
 const sensors = ref<Sensor[]>([])
+const remotes = ref<Remote[]>([])
 
-const names = computed(() => ({ devices: devices.value, sensors: sensors.value, remotes: [] }))
+const names = computed(() => ({
+  devices: devices.value,
+  sensors: sensors.value,
+  remotes: remotes.value,
+}))
 
 function phrase(event: EventRow): string {
   return describeEvent(event, names.value, t, te)
@@ -57,6 +72,7 @@ async function refresh(initial = false): Promise<void> {
     events.value = Array.isArray(rows) ? rows.slice(0, RECENT_EVENTS) : []
     if (Array.isArray(loadedDevices)) devices.value = loadedDevices
     if (Array.isArray(loadedSensors)) sensors.value = loadedSensors
+    remotes.value = await listClimateRemotes(devices.value.map((device) => device.id))
   } catch {
     if (initial) events.value = []
   }

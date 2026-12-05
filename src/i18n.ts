@@ -74,6 +74,7 @@ export const messages = {
       enable: 'Attiva',
       disable: 'Disattiva',
       name: 'Nome',
+      rename: 'Rinomina',
       error: 'Operazione non riuscita',
       change: 'Cambia',
       cancel: 'Annulla',
@@ -408,7 +409,7 @@ export const messages = {
           failed: 'Invio non riuscito a {remote}: {name}',
         },
         follow: {
-          sent: 'Segnale silenzioso di Segui a {remote}: {temp} °C',
+          sent: 'Segnale silenzioso di Segui a {device}: {temp} °C',
           activation: 'Attivazione Segui inviata a {remote}. Il condizionatore dovrebbe suonare.',
           planned: 'Segui ha preparato {temp} °C per {remote} senza inviarlo',
           stale: 'Segui: sensore fermo',
@@ -478,6 +479,7 @@ export const messages = {
         remote: 'Il telecomando scelto non esiste più',
       },
       remote: {
+        name: 'Scrivi un nome',
         not_found: 'Telecomando non trovato',
         device: 'Questo clima non appartiene a questo BroadLink',
       },

@@ -206,6 +206,21 @@ export function listRemotes(deviceId: string): Promise<Remote[]> {
   return request(`/api/devices/${deviceId}/remotes`)
 }
 
+/** Every climate command, so a log line can name the air conditioner it reached. */
+export async function listClimateRemotes(deviceIds: string[]): Promise<Remote[]> {
+  const groups = await Promise.all(
+    deviceIds.map(async (id) => {
+      try {
+        const rows = await listRemotes(id)
+        return Array.isArray(rows) ? rows : []
+      } catch {
+        return []
+      }
+    }),
+  )
+  return groups.flat()
+}
+
 export function createRemote(deviceId: string, name: string, icon = 'remote'): Promise<Remote> {
   return request(`/api/devices/${deviceId}/remotes`, {
     method: 'POST',

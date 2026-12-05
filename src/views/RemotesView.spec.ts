@@ -558,6 +558,7 @@ describe('RemotesView', () => {
     const clone = wrapper.findAll('button').find((button) => button.text() === 'Clona')
     expect(clone).toBeTruthy()
     await clone!.trigger('click')
+    await flushPromises()
     await wrapper.get('input[name="clone-name"]').setValue('Condizionatore camera')
     await wrapper.get('select[name="clone-device"]').setValue('dev-2')
     await wrapper.get('select[name="clone-sensor"]').setValue('b')
@@ -655,6 +656,81 @@ describe('RemotesView', () => {
     wrapper.unmount()
   })
 
+  it('offers the hub sensors when cloning, not a leftover manual sensor', async () => {
+    const posts: { path: string; body: string }[] = []
+    const cameraRm = { ...device, id: 'dev-2', name: 'Camera RM' }
+    const copy = {
+      id: 'rem-2',
+      device_id: 'dev-2',
+      name: 'Condizionatore copia',
+      icon: 'climate',
+      sensor_id: 'cam',
+      target_c: 22,
+      fan_level: 'auto',
+      follow_profile_id: null,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'POST') posts.push({ path, body: String(init?.body ?? '') })
+        if (path === '/api/devices') return ok([device, cameraRm])
+        if (path.endsWith('/clone')) return ok(copy)
+        if (path.includes('/dev-2/remotes')) return ok([copy])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, sensor_id: 'sala' }])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors' && method === 'POST') {
+          return ok({ id: 'cam', name: 'Sensore Camera', adapter_type: 'tapo' })
+        }
+        if (path === '/api/sensors') {
+          return ok([
+            { id: 'stanza', name: 'Stanza', adapter_type: 'manual', config: {} },
+            {
+              id: 'sala',
+              name: 'Sensore Sala',
+              adapter_type: 'tapo',
+              config: { child_id: 'sala-child', host: '192.168.1.84' },
+            },
+          ])
+        }
+        if (path === '/api/sensors/tapo/account') {
+          return ok({ host: '192.168.1.84', username: 'casa@example.com', password_set: true })
+        }
+        if (path === '/api/sensors/tapo') {
+          return ok([
+            { child_id: 'sala-child', name: 'Sensore Sala', model: 'T315', temperature_c: 20.5, humidity_pct: 60 },
+            { child_id: 'cam-child', name: 'Sensore Camera', model: 'T315', temperature_c: 16, humidity_pct: 64 },
+          ])
+        }
+        if (path.includes('/poll')) {
+          return ok({ id: 'r', sensor_id: 'sala', temperature_c: 20.5, humidity_pct: 60, recorded_at: new Date().toISOString() })
+        }
+        if (path === '/api/follow-me' || path === '/api/follow-me/status' || path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Clona'))
+    await wrapper.findAll('button').find((button) => button.text() === 'Clona')!.trigger('click')
+    await flushPromises()
+    const select = wrapper.get('select[name="clone-sensor"]')
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Sensore Sala', 'Sensore Camera'])
+    expect((select.element as HTMLSelectElement).value).toBe('cam-child')
+    const cloneForm = wrapper.findAll('form').find((form) => form.find('input[name="clone-name"]').exists())
+    expect(cloneForm).toBeTruthy()
+    await cloneForm!.trigger('submit')
+    await flushPromises()
+
+    const created = posts.find((item) => item.path === '/api/sensors')
+    expect(created?.body).toContain('"child_id":"cam-child"')
+    expect(created?.body).toContain('Sensore Camera')
+    const call = posts.find((item) => item.path.endsWith('/clone'))
+    expect(call?.body).toContain('"sensor_id":"cam"')
+    wrapper.unmount()
+  })
+
   it('offers the only sensor in the clone form and can close it', async () => {
     vi.stubGlobal(
       'fetch',
@@ -672,10 +748,57 @@ describe('RemotesView', () => {
     const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Clona'))
     await wrapper.findAll('button').find((button) => button.text() === 'Clona')!.trigger('click')
+    await flushPromises()
     expect((wrapper.get('select[name="clone-sensor"]').element as HTMLSelectElement).value).toBe('a')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
     await wrapper.findAll('button').find((button) => button.text() === 'Annulla')!.trigger('click')
     expect(wrapper.find('input[name="clone-name"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('renames a climate that is already set up', async () => {
+    const patches: { path: string; body: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+          patches.push({ path, body: String(init?.body ?? '') })
+          const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string }
+          return ok({ ...remote, name: body.name })
+        }
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status' || path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Rinomina'))
+    await wrapper.findAll('button').find((button) => button.text() === 'Rinomina')!.trigger('click')
+    const input = wrapper.get('input[name="remote-name"]')
+    expect((input.element as HTMLInputElement).value).toBe('Condizionatore')
+    await input.setValue('  Camera  ')
+    const form = wrapper.findAll('form').find((item) => item.find('input[name="remote-name"]').exists())
+    expect(form).toBeTruthy()
+    await form!.trigger('submit')
+    await flushPromises()
+
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.path).toBe('/api/remotes/rem')
+    expect(JSON.parse(patches[0]?.body ?? '{}')).toMatchObject({
+      name: 'Camera',
+      clear_sensor: false,
+      sensor_id: null,
+      target_c: null,
+      fan_level: null,
+    })
+    expect(wrapper.text()).toContain('Camera')
+    expect(wrapper.find('input[name="remote-name"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

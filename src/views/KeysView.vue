@@ -9,6 +9,7 @@ import {
   deleteCode,
   deleteRemote,
   learnCode,
+  updateRemote,
   listCodes,
   listDevices,
   listRemotes,
@@ -29,8 +30,10 @@ const codes = ref<Code[]>([])
 const deviceId = ref('')
 const remoteId = ref('')
 const remoteName = ref('')
+const renameName = ref('')
 const buttonName = ref('')
 const adding = ref(false)
+const renaming = ref(false)
 const busy = ref(false)
 const listening = ref(false)
 const confirmingCode = ref('')
@@ -76,6 +79,7 @@ watch(deviceId, async (id, previous) => {
   if (!id || id === previous || loading.value) return
   try {
     confirmingRemote.value = false
+    renaming.value = false
     await loadRemotes()
     await loadCodes()
   } catch (error) {
@@ -87,6 +91,7 @@ watch(remoteId, async (id, previous) => {
   if (id === previous) return
   confirmingCode.value = ''
   confirmingRemote.value = false
+  renaming.value = false
   try {
     await loadCodes()
   } catch (error) {
@@ -103,7 +108,7 @@ useLiveRefresh(async () => {
   await loadRemotes()
   await loadCodes()
 }, {
-  when: () => !busy.value && !listening.value && !confirmingRemote.value && confirmingCode.value === '',
+  when: () => !busy.value && !listening.value && !confirmingRemote.value && !renaming.value && confirmingCode.value === '',
 })
 
 async function addRemote() {
@@ -116,6 +121,41 @@ async function addRemote() {
     remoteId.value = created.id
   } catch (error) {
     showError(error)
+  }
+}
+
+function openRename() {
+  const current = selectedRemote.value
+  if (!current || busy.value) return
+  confirmingRemote.value = false
+  renameName.value = current.name
+  renaming.value = true
+}
+
+async function submitRename() {
+  const current = selectedRemote.value
+  const name = renameName.value.trim()
+  if (!current || busy.value) return
+  if (!name) {
+    errorKey.value = 'errors.remote.name'
+    return
+  }
+  if (name === current.name) {
+    renaming.value = false
+    return
+  }
+  errorKey.value = ''
+  busy.value = true
+  try {
+    const updated = await updateRemote(current.id, { name })
+    remotes.value = remotes.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renaming.value = false
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = false
   }
 }
 
@@ -379,6 +419,44 @@ async function removeCode(code: Code) {
               </div>
             </li>
           </ul>
+          <form
+            v-if="renaming"
+            @submit.prevent="submitRename"
+          >
+            <label class="field">
+              <span>{{ t('common.name') }}</span>
+              <input
+                v-model="renameName"
+                name="remote-name"
+                required
+                autofocus
+                :disabled="busy"
+              >
+            </label>
+            <button
+              class="btn btn-primary"
+              type="submit"
+              :disabled="busy"
+            >
+              {{ t('common.save') }}
+            </button>
+            <button
+              class="btn"
+              type="button"
+              :disabled="busy"
+              @click="renaming = false"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </form>
+          <button
+            v-else
+            class="btn"
+            type="button"
+            @click="openRename"
+          >
+            {{ t('common.rename') }}
+          </button>
           <button
             class="btn btn-danger"
             type="button"

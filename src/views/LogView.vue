@@ -2,7 +2,17 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { ApiError, listDevices, listEvents, listSensors, type Device, type EventRow, type Sensor } from '../api'
+import {
+  ApiError,
+  listClimateRemotes,
+  listDevices,
+  listEvents,
+  listSensors,
+  type Device,
+  type EventRow,
+  type Remote,
+  type Sensor,
+} from '../api'
 import { describeEvent } from '../eventText'
 import { useLiveRefresh } from '../live'
 
@@ -15,9 +25,14 @@ const errorKey = ref('')
 const events = ref<EventRow[]>([])
 const devices = ref<Device[]>([])
 const sensors = ref<Sensor[]>([])
+const remotes = ref<Remote[]>([])
 const filter = ref<Filter>('all')
 
-const names = computed(() => ({ devices: devices.value, sensors: sensors.value, remotes: [] }))
+const names = computed(() => ({
+  devices: devices.value,
+  sensors: sensors.value,
+  remotes: remotes.value,
+}))
 
 const visible = computed(() =>
   events.value.filter((event) => {
@@ -61,6 +76,7 @@ async function refresh(initial = false) {
     events.value = Array.isArray(nextEvents) ? nextEvents : []
     devices.value = Array.isArray(nextDevices) ? nextDevices : []
     sensors.value = Array.isArray(nextSensors) ? nextSensors : []
+    remotes.value = await listClimateRemotes(devices.value.map((device) => device.id))
     errorKey.value = ''
   } catch (error) {
     if (initial || events.value.length === 0) {

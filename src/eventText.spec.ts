@@ -49,6 +49,27 @@ describe('eventText', () => {
     expect(eventValues(row(), EMPTY_NAMES).device).toBe('—')
   })
 
+  it('names the device a silent follow signal was sent to', () => {
+    const event = row({
+      message: 'follow.sent',
+      data: { remote_id: 'rem', device_id: 'dev', temperature_c: 21.2 },
+    })
+    const phrase = describeEvent(
+      event,
+      { ...NAMES, remotes: [] },
+      (key, values) => {
+        const template = key.split('.').reduce<unknown>((node, part) => {
+          if (node && typeof node === 'object' && part in node) return (node as Record<string, unknown>)[part]
+          return undefined
+        }, messages.it)
+        const text = typeof template === 'string' ? template : key
+        return text.replace(/\{(\w+)\}/g, (_match, name: string) => String(values[name] ?? ''))
+      },
+      (key) => key.startsWith('log.events.'),
+    )
+    expect(phrase).toBe('Segnale silenzioso di Segui a Universal Remote: 21,2 °C')
+  })
+
   it('names the climate an infrared signal was sent to', () => {
     const event = row({
       message: 'send.ok',

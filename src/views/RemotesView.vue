@@ -82,9 +82,20 @@ const room = ref<number | null>(null)
 const remoteName = ref('')
 const adding = ref(false)
 const cloning = ref(false)
+const renaming = ref(false)
+const renameName = ref('')
 const cloneName = ref('')
 const cloneDeviceId = ref('')
 const cloneSensorId = ref('')
+const cloneChoices = ref<CloneChoice[]>([])
+const cloneHub = ref<{ host: string; username: string } | null>(null)
+
+interface CloneChoice {
+  key: string
+  name: string
+  sensorId: string | null
+  child: TapoChild | null
+}
 const pinnedRemoteId = ref('')
 const busy = ref('')
 const listening = ref(false)
@@ -474,7 +485,7 @@ useLiveRefresh(
   },
   {
     intervalMs: 20000,
-    when: () => !busy.value && !listening.value,
+    when: () => !busy.value && !listening.value && !renaming.value,
   },
 )
 
@@ -485,6 +496,7 @@ onUnmounted(() => {
 watch(deviceId, async (id, previous) => {
   if (!id || id === previous || loading.value) return
   cloning.value = false
+  renaming.value = false
   try {
     await loadDevice()
   } catch (error) {
@@ -495,6 +507,7 @@ watch(deviceId, async (id, previous) => {
 watch(remoteId, async (id, previous) => {
   if (!id || id === previous) return
   cloning.value = false
+  renaming.value = false
   applyRemoteSensor()
   try {
     await loadCodes()
@@ -518,15 +531,105 @@ watch(sensorId, async (id, previous) => {
   }
 })
 
-function openClone() {
+function savedCloneChoices(): CloneChoice[] {
+  return sensors.value.map((sensor) => ({
+    key: sensor.id,
+    name: sensor.name,
+    sensorId: sensor.id,
+    child: null,
+  }))
+}
+
+function preferredCloneKey(currentSensorId: string | null | undefined, choices: CloneChoice[]): string {
+  return choices.find((item) => item.sensorId !== (currentSensorId ?? null))?.key ?? choices[0]?.key ?? ''
+}
+
+function openRename() {
+  const current = selectedRemote.value
+  if (!current || busy.value) return
+  cloning.value = false
+  adding.value = false
+  renameName.value = current.name
+  renaming.value = true
+}
+
+async function submitRename() {
+  const current = selectedRemote.value
+  const name = renameName.value.trim()
+  if (!current || busy.value) return
+  if (!name) {
+    errorKey.value = 'errors.remote.name'
+    return
+  }
+  if (name === current.name) {
+    renaming.value = false
+    return
+  }
+  errorKey.value = ''
+  busy.value = 'rename'
+  try {
+    const updated = await updateRemote(current.id, { name })
+    remotes.value = remotes.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renaming.value = false
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function openClone() {
   const current = selectedRemote.value
   if (!current) return
+  renaming.value = false
   cloneName.value = `${current.name} copia`
   cloneDeviceId.value = devices.value.find((item) => item.id !== deviceId.value)?.id ?? deviceId.value
-  cloneSensorId.value =
-    sensors.value.find((item) => item.id !== current.sensor_id)?.id ?? sensors.value[0]?.id ?? ''
+  let choices = savedCloneChoices()
+  cloneHub.value = null
+  try {
+    const account = await savedTapoAccount()
+    if (account?.host && account.username) {
+      const found = await discoverTapo(account.host, account.username)
+      if (found.length > 0) {
+        cloneHub.value = { host: account.host, username: account.username }
+        choices = found.map((child) => ({
+          key: child.child_id,
+          name: child.name || child.model,
+          sensorId:
+            sensors.value.find(
+              (item) => item.config?.child_id === child.child_id && item.config?.host === account.host,
+            )?.id ?? null,
+          child,
+        }))
+      }
+    }
+  } catch {
+    choices = savedCloneChoices()
+    cloneHub.value = null
+  }
+  cloneChoices.value = choices
+  cloneSensorId.value = preferredCloneKey(current.sensor_id, choices)
   cloning.value = true
   adding.value = false
+}
+
+async function resolveCloneSensor(): Promise<string> {
+  const choice = cloneChoices.value.find((item) => item.key === cloneSensorId.value)
+  if (!choice) return ''
+  if (choice.sensorId) return choice.sensorId
+  if (!choice.child || !cloneHub.value) return ''
+  const created = await createTapoSensor(
+    choice.name,
+    cloneHub.value.host,
+    cloneHub.value.username,
+    pendingPassword,
+    choice.child.child_id,
+  )
+  choice.sensorId = created.id
+  await loadSensors()
+  return created.id
 }
 
 async function submitClone() {
@@ -534,10 +637,12 @@ async function submitClone() {
   errorKey.value = ''
   busy.value = 'clone'
   try {
+    const sensorId = await resolveCloneSensor()
+    if (!sensorId) return
     const created = await cloneRemote(remoteId.value, {
       name: cloneName.value.trim(),
       deviceId: cloneDeviceId.value,
-      sensorId: cloneSensorId.value,
+      sensorId,
     })
     cloning.value = false
     if (created.follow_profile_id) rememberClonedFollow(created.id, created.follow_profile_id)
@@ -1022,14 +1127,56 @@ async function useChild(child: TapoChild) {
           {{ t('common.add') }}
         </button>
       </form>
-      <button
-        v-if="selectedRemote && !cloning"
-        class="btn"
-        type="button"
-        @click="openClone"
+      <div
+        v-if="selectedRemote && !cloning && !renaming"
+        class="tool-row"
       >
-        {{ t('climate.clone') }}
-      </button>
+        <button
+          class="btn"
+          type="button"
+          :disabled="busy !== ''"
+          @click="openRename"
+        >
+          {{ t('common.rename') }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          :disabled="busy !== ''"
+          @click="openClone"
+        >
+          {{ t('climate.clone') }}
+        </button>
+      </div>
+      <form
+        v-if="selectedRemote && renaming"
+        class="panel"
+        @submit.prevent="submitRename"
+      >
+        <label class="field">
+          <span>{{ t('common.name') }}</span>
+          <input
+            v-model="renameName"
+            name="remote-name"
+            required
+            autofocus
+          >
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="busy === 'rename'"
+        >
+          {{ t('common.save') }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          @click="renaming = false"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </form>
       <form
         v-if="selectedRemote && cloning"
         class="panel"
@@ -1070,11 +1217,11 @@ async function useChild(child: TapoChild) {
             required
           >
             <option
-              v-for="sensor in sensors"
-              :key="sensor.id"
-              :value="sensor.id"
+              v-for="choice in cloneChoices"
+              :key="choice.key"
+              :value="choice.key"
             >
-              {{ sensor.name }}
+              {{ choice.name }}
             </option>
           </select>
         </label>

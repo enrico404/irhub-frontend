@@ -635,7 +635,8 @@ a.btn {
   font-size: 1rem;
 }
 
-.chips {
+.chips,
+.tool-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
