@@ -139,6 +139,11 @@ export const messages = {
     climate: {
       lead: 'Scegli il BroadLink, poi il condizionatore. I tasti pieni inviano; quelli tratteggiati imparano il telecomando originale.',
       add: 'Aggiungi condizionatore',
+      clone: 'Clona',
+      cloneHelp: 'Nasce una copia con gli stessi tasti, la stessa temperatura e la stessa ventola. Segui, se c’era, arriva spento sul BroadLink e sul sensore che scegli.',
+      cloneDevice: 'BroadLink della copia',
+      cloneSensor: 'Sensore della copia',
+      cloneSubmit: 'Crea la copia',
       emptyDevices: 'Prima aggiungi un BroadLink',
       emptyDevicesHint: 'Serve almeno un RM sulla stessa rete.',
       emptyRemote: 'Nessun condizionatore su questo RM',
@@ -418,7 +423,10 @@ export const messages = {
     },
     settings: {
       title: 'Impostazioni',
-      help: 'Non serve nessuna chiave e nessun account. L’app è già pronta su questo computer.',
+      help: 'La chiave chiude l’app a chi è solo sul Wi-Fi. Se il server non ne ha una, lascia il campo vuoto.',
+      token: 'Chiave di accesso',
+      save: 'Salva la chiave',
+      saved: 'Salvata su questo telefono.',
       ready: 'Il passo successivo è collegare il BroadLink.',
       go: 'Vai ai dispositivi',
     },
@@ -453,6 +461,7 @@ export const messages = {
         url: 'L’indirizzo del sensore deve iniziare con http:// o https://',
         field: 'La risposta del sensore non contiene la temperatura',
         in_use: 'Questo sensore è usato da Segui. Disattiva Segui prima di toglierlo.',
+        not_found: 'Sensore non trovato',
       },
       tapo: {
         account: 'Servono email e password dell’account Tapo',

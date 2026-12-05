@@ -516,4 +516,166 @@ describe('RemotesView', () => {
     expect(again.get('[aria-label="Ventola 3"]').classes()).not.toContain('is-on')
     again.unmount()
   })
+
+  it('clones the climate onto the chosen broadlink and sensor', async () => {
+    const posts: { path: string; body: string }[] = []
+    const camera = { ...device, id: 'dev-2', name: 'Camera' }
+    const copy = {
+      id: 'rem-2',
+      device_id: 'dev-2',
+      name: 'Condizionatore camera',
+      icon: 'climate',
+      sensor_id: 'b',
+      target_c: 22,
+      fan_level: 'auto',
+      follow_profile_id: null,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'POST') posts.push({ path, body: String(init?.body ?? '') })
+        if (path === '/api/devices') return ok([device, camera])
+        if (path.endsWith('/clone')) return ok(copy)
+        if (path.includes('/dev-2/remotes')) return ok([copy])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') {
+          return ok([
+            { id: 'a', name: 'Sala', adapter_type: 'manual' },
+            { id: 'b', name: 'Camera', adapter_type: 'manual' },
+          ])
+        }
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        if (path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Condizionatore'))
+    const clone = wrapper.findAll('button').find((button) => button.text() === 'Clona')
+    expect(clone).toBeTruthy()
+    await clone!.trigger('click')
+    await wrapper.get('input[name="clone-name"]').setValue('Condizionatore camera')
+    await wrapper.get('select[name="clone-device"]').setValue('dev-2')
+    await wrapper.get('select[name="clone-sensor"]').setValue('b')
+    const cloneForm = wrapper.findAll('form').find((form) => form.find('input[name="clone-name"]').exists())
+    expect(cloneForm).toBeTruthy()
+    await cloneForm!.trigger('submit')
+    await flushPromises()
+
+    const call = posts.find((item) => item.path.endsWith('/clone'))
+    expect(call?.body).toBe(
+      JSON.stringify({ name: 'Condizionatore camera', device_id: 'dev-2', sensor_id: 'b' }),
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Condizionatore camera'))
+    wrapper.unmount()
+  })
+
+  it('keeps the source Follow Me off the switch of a same-device clone', async () => {
+    const calls: string[] = []
+    localStorage.setItem('irhub.cloned-follow', JSON.stringify({ 'rem-2': 'prof-2' }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) {
+          return ok([
+            { ...remote, name: 'Sala', sensor_id: 'a' },
+            { id: 'rem-2', device_id: 'dev', name: 'Camera', icon: 'climate', sensor_id: 'b' },
+          ])
+        }
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') {
+          return ok([
+            { id: 'a', name: 'Sala', adapter_type: 'manual' },
+            { id: 'b', name: 'Camera', adapter_type: 'manual' },
+          ])
+        }
+        if (path === '/api/follow-me' && method === 'GET') {
+          return ok([
+            { id: 'prof-1', name: 'Segui Sala', device_id: 'dev', sensor_id: 'a', mode: 'live', enabled: true },
+            { id: 'prof-2', name: 'Segui Camera', device_id: 'dev', sensor_id: 'b', mode: 'live', enabled: false },
+          ])
+        }
+        if (path === '/api/follow-me/status') return ok([])
+        if (path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Camera'))
+    await wrapper.findAll('button').find((button) => button.text().includes('Camera'))!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[aria-label="Segui"]').attributes('aria-checked')).toBe('false')
+    expect(calls.some((call) => call.includes('/follow-me/'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps Segui off when the clone uses the same sensor as the source', async () => {
+    localStorage.setItem('irhub.cloned-follow', JSON.stringify({ 'rem-2': 'prof-2' }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) {
+          return ok([
+            { ...remote, name: 'Sala', sensor_id: 'a' },
+            { id: 'rem-2', device_id: 'dev', name: 'Camera', icon: 'climate', sensor_id: 'a' },
+          ])
+        }
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([{ id: 'a', name: 'Sala', adapter_type: 'manual' }])
+        if (path === '/api/follow-me' && method === 'GET') {
+          return ok([
+            { id: 'prof-1', name: 'Segui Sala', device_id: 'dev', sensor_id: 'a', mode: 'live', enabled: true },
+            { id: 'prof-2', name: 'Segui Camera', device_id: 'dev', sensor_id: 'a', mode: 'live', enabled: false },
+          ])
+        }
+        if (path === '/api/follow-me/status' || path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Camera'))
+    await wrapper.findAll('button').find((button) => button.text().includes('Camera'))!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[aria-label="Segui"]').attributes('aria-checked')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('offers the only sensor in the clone form and can close it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const path = String(url)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, sensor_id: 'a' }])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([{ id: 'a', name: 'Sala', adapter_type: 'manual' }])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status' || path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Clona'))
+    await wrapper.findAll('button').find((button) => button.text() === 'Clona')!.trigger('click')
+    expect((wrapper.get('select[name="clone-sensor"]').element as HTMLSelectElement).value).toBe('a')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await wrapper.findAll('button').find((button) => button.text() === 'Annulla')!.trigger('click')
+    expect(wrapper.find('input[name="clone-name"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

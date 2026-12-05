@@ -9,6 +9,7 @@ import {
   createLookupTable,
   createMideaFollowMeCodec,
   createProfile,
+  cloneRemote,
   createRemote,
   createTapoSensor,
   deleteCode,
@@ -80,6 +81,11 @@ const target = ref(22)
 const room = ref<number | null>(null)
 const remoteName = ref('')
 const adding = ref(false)
+const cloning = ref(false)
+const cloneName = ref('')
+const cloneDeviceId = ref('')
+const cloneSensorId = ref('')
+const pinnedRemoteId = ref('')
 const busy = ref('')
 const listening = ref(false)
 const signalTemp = ref(22)
@@ -292,16 +298,66 @@ function rememberFollow(remote: string, profile: string) {
   followIds.value = { ...followIds.value, [remote]: profile }
 }
 
+const CLONED_FOLLOW_KEY = 'irhub.cloned-follow'
+
+function clonedFollowId(remote: string): string {
+  return clonedFollowMap()[remote] ?? ''
+}
+
+function rememberClonedFollow(remote: string, profile: string) {
+  const saved = clonedFollowMap()
+  saved[remote] = profile
+  localStorage.setItem(CLONED_FOLLOW_KEY, JSON.stringify(saved))
+}
+
+function forgetClonedFollow(remote: string) {
+  const saved = clonedFollowMap()
+  delete saved[remote]
+  localStorage.setItem(CLONED_FOLLOW_KEY, JSON.stringify(saved))
+}
+
+function clonedFollowMap(): Record<string, string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CLONED_FOLLOW_KEY) ?? '{}') as Record<string, string>
+    return saved && typeof saved === 'object' ? saved : {}
+  } catch {
+    return {}
+  }
+}
+
 function applyRemoteSensor() {
   const saved = savedSensor(remoteId.value)
   sensorId.value = sensors.value.some((item) => item.id === saved) ? saved : ''
 }
 
+function enabledProfileFor(remote: Remote): string {
+  const owned = clonedFollowId(remote.id)
+  const ownedProfile = owned
+    ? profiles.value.find((profile) => profile.id === owned && profile.device_id === remote.device_id)
+    : undefined
+  if (ownedProfile) {
+    if (ownedProfile.enabled) return ownedProfile.id
+    if (ownedProfile.sensor_id === remote.sensor_id) return ''
+  }
+  const claimed = new Set(
+    Object.entries(clonedFollowMap())
+      .filter(([id]) => id !== remote.id)
+      .map(([, profileId]) => profileId),
+  )
+  const enabled = profiles.value.filter(
+    (profile) => profile.device_id === remote.device_id && profile.enabled && !claimed.has(profile.id),
+  )
+  const sameSensor = enabled.filter((profile) => profile.sensor_id === remote.sensor_id)
+  if (sameSensor.length === 1) return sameSensor[0]!.id
+  const onThisDevice = remotes.value.filter((item) => item.device_id === remote.device_id)
+  if (onThisDevice.length === 1 && enabled.length === 1) return enabled[0]!.id
+  return ''
+}
+
 function loadFollowIds() {
   const next: Record<string, string> = {}
   for (const remote of remotes.value) {
-    const enabled = profiles.value.filter((profile) => profile.device_id === remote.device_id && profile.enabled)
-    const saved = enabled.length === 1 ? enabled[0]!.id : ''
+    const saved = enabledProfileFor(remote)
     if (saved) next[remote.id] = saved
   }
   followIds.value = next
@@ -331,7 +387,10 @@ function linkedToCurrent(child: TapoChild): boolean {
 async function loadRemotes() {
   const listed = deviceId.value ? await listRemotes(deviceId.value) : []
   remotes.value = listed.filter((item) => item.icon === 'climate')
-  if (!remotes.value.some((item) => item.id === remoteId.value)) {
+  if (pinnedRemoteId.value && remotes.value.some((item) => item.id === pinnedRemoteId.value)) {
+    remoteId.value = pinnedRemoteId.value
+    pinnedRemoteId.value = ''
+  } else if (!remotes.value.some((item) => item.id === remoteId.value)) {
     remoteId.value = remotes.value[0]?.id ?? ''
   }
 }
@@ -353,10 +412,6 @@ async function loadFollow() {
   profiles.value = await listProfiles()
   statuses.value = await followStatus()
   loadFollowIds()
-  if (remoteId.value && !followIds.value[remoteId.value]) {
-    const enabled = deviceProfiles.value.filter((item) => item.enabled)
-    if (enabled.length === 1) rememberFollow(remoteId.value, enabled[0].id)
-  }
 }
 
 async function refreshRoom() {
@@ -429,6 +484,7 @@ onUnmounted(() => {
 
 watch(deviceId, async (id, previous) => {
   if (!id || id === previous || loading.value) return
+  cloning.value = false
   try {
     await loadDevice()
   } catch (error) {
@@ -438,6 +494,7 @@ watch(deviceId, async (id, previous) => {
 
 watch(remoteId, async (id, previous) => {
   if (!id || id === previous) return
+  cloning.value = false
   applyRemoteSensor()
   try {
     await loadCodes()
@@ -460,6 +517,39 @@ watch(sensorId, async (id, previous) => {
     showError(error)
   }
 })
+
+function openClone() {
+  const current = selectedRemote.value
+  if (!current) return
+  cloneName.value = `${current.name} copia`
+  cloneDeviceId.value = devices.value.find((item) => item.id !== deviceId.value)?.id ?? deviceId.value
+  cloneSensorId.value =
+    sensors.value.find((item) => item.id !== current.sensor_id)?.id ?? sensors.value[0]?.id ?? ''
+  cloning.value = true
+  adding.value = false
+}
+
+async function submitClone() {
+  if (!remoteId.value || !cloneName.value.trim() || !cloneDeviceId.value || !cloneSensorId.value || busy.value) return
+  errorKey.value = ''
+  busy.value = 'clone'
+  try {
+    const created = await cloneRemote(remoteId.value, {
+      name: cloneName.value.trim(),
+      deviceId: cloneDeviceId.value,
+      sensorId: cloneSensorId.value,
+    })
+    cloning.value = false
+    if (created.follow_profile_id) rememberClonedFollow(created.id, created.follow_profile_id)
+    pinnedRemoteId.value = created.id
+    if (created.device_id === deviceId.value) await loadDevice()
+    else deviceId.value = created.device_id
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = ''
+  }
+}
 
 async function addRemote() {
   errorKey.value = ''
@@ -629,10 +719,6 @@ async function toggleFollow() {
   if (!deviceId.value || !remoteId.value || busy.value) return
   errorKey.value = ''
   noticeKey.value = ''
-  if (!activeProfile.value && !followReady.value) {
-    revealSetup()
-    return
-  }
   if (activeProfile.value) {
     try {
       await setProfileEnabled(activeProfile.value.id, false)
@@ -640,6 +726,33 @@ async function toggleFollow() {
     } catch (error) {
       showError(error)
     }
+    return
+  }
+  const preparedId = clonedFollowId(remoteId.value)
+  const prepared = deviceProfiles.value.find(
+    (profile) => profile.id === preparedId && !profile.enabled && profile.sensor_id === sensorId.value,
+  )
+  if (prepared) {
+    busy.value = 'follow'
+    try {
+      for (const profile of deviceProfiles.value) {
+        if (profile.enabled) await setProfileEnabled(profile.id, false)
+      }
+      await setProfileEnabled(prepared.id, true)
+      rememberFollow(remoteId.value, prepared.id)
+      await activateFollow(prepared.id)
+      await refreshLive()
+      showSetup.value = false
+    } catch (error) {
+      showError(error)
+      await loadFollow().catch(() => undefined)
+    } finally {
+      busy.value = ''
+    }
+    return
+  }
+  if (!followReady.value) {
+    revealSetup()
     return
   }
   if (!sensorId.value) {
@@ -677,7 +790,11 @@ async function toggleFollow() {
       activationCodeId: isMidea.value ? undefined : activation?.id,
     })
     const previous = followIds.value[remoteId.value]
-    if (previous && previous !== created.id) await deleteProfile(previous)
+    const claimedByAnother = Object.entries(clonedFollowMap()).some(
+      ([remote, profile]) => remote !== remoteId.value && profile === previous,
+    )
+    if (previous && previous !== created.id && !claimedByAnother) await deleteProfile(previous)
+    forgetClonedFollow(remoteId.value)
     await setProfileEnabled(created.id, true)
     rememberFollow(remoteId.value, created.id)
     await activateFollow(created.id)
@@ -685,6 +802,7 @@ async function toggleFollow() {
     showSetup.value = false
   } catch (error) {
     showError(error)
+    await loadFollow().catch(() => undefined)
   } finally {
     busy.value = ''
   }
@@ -899,6 +1017,77 @@ async function useChild(child: TapoChild) {
           :disabled="!deviceId"
         >
           {{ t('common.add') }}
+        </button>
+      </form>
+      <button
+        v-if="selectedRemote && !cloning"
+        class="btn"
+        type="button"
+        @click="openClone"
+      >
+        {{ t('climate.clone') }}
+      </button>
+      <form
+        v-if="selectedRemote && cloning"
+        class="panel"
+        @submit.prevent="submitClone"
+      >
+        <p class="help">
+          {{ t('climate.cloneHelp') }}
+        </p>
+        <label class="field">
+          <span>{{ t('common.name') }}</span>
+          <input
+            v-model="cloneName"
+            name="clone-name"
+            required
+          >
+        </label>
+        <label class="field">
+          <span>{{ t('climate.cloneDevice') }}</span>
+          <select
+            v-model="cloneDeviceId"
+            name="clone-device"
+            required
+          >
+            <option
+              v-for="device in devices"
+              :key="device.id"
+              :value="device.id"
+            >
+              {{ device.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ t('climate.cloneSensor') }}</span>
+          <select
+            v-model="cloneSensorId"
+            name="clone-sensor"
+            required
+          >
+            <option
+              v-for="sensor in sensors"
+              :key="sensor.id"
+              :value="sensor.id"
+            >
+              {{ sensor.name }}
+            </option>
+          </select>
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="!cloneSensorId || busy === 'clone'"
+        >
+          {{ t('climate.cloneSubmit') }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          @click="cloning = false"
+        >
+          {{ t('common.cancel') }}
         </button>
       </form>
       <p

@@ -126,4 +126,18 @@ describe('events', () => {
     expect(FakeSocket.opened).toHaveLength(2)
     stop()
   })
+
+  it('replaces the open socket when the token changes', async () => {
+    const { subscribeEvents, reconnectEvents } = await loadEvents()
+    const stop = subscribeEvents(() => undefined)
+    expect(FakeSocket.opened).toHaveLength(1)
+
+    localStorage.setItem('irhub.token', 'nuova')
+    reconnectEvents()
+
+    expect(FakeSocket.opened[0]!.closed).toBe(true)
+    expect(FakeSocket.opened).toHaveLength(2)
+    expect(FakeSocket.opened[1]!.url).toContain('token=nuova')
+    stop()
+  })
 })

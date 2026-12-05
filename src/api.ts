@@ -233,6 +233,20 @@ export function deleteRemote(id: string): Promise<void> {
   return request(`/api/remotes/${id}`, { method: 'DELETE' })
 }
 
+export function cloneRemote(
+  id: string,
+  input: { name: string; deviceId: string; sensorId: string },
+): Promise<Remote & { follow_profile_id?: string | null }> {
+  return request(`/api/remotes/${id}/clone`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name,
+      device_id: input.deviceId,
+      sensor_id: input.sensorId,
+    }),
+  })
+}
+
 export function listCodes(remoteId: string): Promise<Code[]> {
   return request(`/api/remotes/${remoteId}/codes`)
 }

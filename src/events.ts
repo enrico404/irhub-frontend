@@ -126,3 +126,12 @@ export function resumeEvents(): void {
   }
   connect()
 }
+
+/** Drop the open socket so the next one carries the token just saved. */
+export function reconnectEvents(): void {
+  if (listeners.size === 0) return
+  disconnect()
+  denied = false
+  attempts = 0
+  connect()
+}

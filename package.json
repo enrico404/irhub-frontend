@@ -10,7 +10,8 @@
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "check": "npm run lint && npm test && npm run build",
-    "install-hooks": "node scripts/install-hooks.mjs"
+    "install-hooks": "node scripts/install-hooks.mjs",
+    "deploy": "npm --prefix ../irhub-backend run deploy"
   },
   "dependencies": {
     "pinia": "^4.1.0",
