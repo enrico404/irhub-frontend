@@ -13,19 +13,24 @@ describe('DevicesView', () => {
   it('lists a saved device', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => [
-          {
-            id: 'room',
-            name: 'Soggiorno',
-            ip: '192.168.1.20',
-            mac: 'aa:bb:cc:dd:ee:ff',
-            model: 'rm4_mini',
-            auth_state: 'authenticated',
-          },
-        ],
+      vi.fn(async (url: string) => {
+        if (String(url).includes('/api/sensors')) {
+          return { ok: true, status: 200, json: async () => [] }
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'room',
+              name: 'Soggiorno',
+              ip: '192.168.1.20',
+              mac: 'aa:bb:cc:dd:ee:ff',
+              model: 'rm4_mini',
+              auth_state: 'authenticated',
+            },
+          ],
+        }
       }),
     )
 
@@ -50,6 +55,7 @@ describe('DevicesView', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="devices-empty"]').text()).toContain('Niente da mostrare')
+    expect(wrapper.get('[data-testid="sensors-empty"]').text()).toContain('Nessun sensore')
   })
 
   it('adds a BroadLink found on the network without typing its address', async () => {
@@ -71,6 +77,9 @@ describe('DevicesView', () => {
               },
             ],
           }
+        }
+        if (String(url).includes('/api/sensors')) {
+          return { ok: true, status: 200, json: async () => [] }
         }
         if (init?.method === 'POST') {
           const body = JSON.parse(String(init.body)) as { ip: string; name: string }
@@ -185,5 +194,67 @@ describe('DevicesView', () => {
     expect(JSON.parse(patches[0]?.body ?? '{}')).toEqual({ name: 'Camera' })
     expect(wrapper.text()).toContain('Camera')
     expect(wrapper.find('input[name="device-rename"]').exists()).toBe(false)
+  })
+
+  it('lists sensors and renames one', async () => {
+    const patches: { path: string; body: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+          patches.push({ path, body: String(init?.body ?? '') })
+          const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'room-sensor',
+              name: body.name,
+              adapter_type: 'tapo',
+              config: { host: '192.168.1.84' },
+            }),
+          }
+        }
+        if (path === '/api/sensors') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [
+              {
+                id: 'room-sensor',
+                name: 'Soggiorno',
+                adapter_type: 'tapo',
+                config: { host: '192.168.1.84', password_set: true },
+                temperature_c: 21.4,
+              },
+            ],
+          }
+        }
+        return { ok: true, status: 200, json: async () => [] }
+      }),
+    )
+
+    const wrapper = mount(DevicesView, { global: { plugins: [createAppI18n()] } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="devices-empty"]').text()).toContain('Niente da mostrare')
+    const sensor = wrapper.findAll('.card').find((item) => item.text().includes('Soggiorno'))
+    expect(sensor?.text()).toContain('Tapo · 192.168.1.84')
+    expect(sensor?.get('[data-testid="sensor-temp"]').text()).toBe('21,4°')
+    expect(sensor?.text()).not.toContain('password')
+    await wrapper.get('[data-action="rename-sensor"]').trigger('click')
+    await wrapper.get('input[name="sensor-rename"]').setValue('  Camera  ')
+    const form = wrapper.findAll('form').find((item) => item.find('input[name="sensor-rename"]').exists())
+    expect(form).toBeTruthy()
+    await form!.trigger('submit')
+    await flushPromises()
+
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.path).toBe('/api/sensors/room-sensor')
+    expect(JSON.parse(patches[0]?.body ?? '{}')).toEqual({ name: 'Camera' })
+    expect(wrapper.text()).toContain('Camera')
+    expect(wrapper.find('input[name="sensor-rename"]').exists()).toBe(false)
   })
 })

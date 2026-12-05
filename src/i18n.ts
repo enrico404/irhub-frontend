@@ -112,6 +112,14 @@ export const messages = {
       online: 'In linea',
       offline: 'Non raggiungibile',
       locked: 'Bloccato',
+      sensors: 'Sensori',
+      sensorsEmpty: 'Nessun sensore. Quelli Tapo si aggiungono da Clima.',
+      sensorTapo: 'Tapo',
+      sensorManual: 'Manuale',
+      sensorHttp: 'HTTP',
+      sensorPush: 'Invio',
+      sensorBle: 'Bluetooth',
+      sensorOther: 'Sensore',
     },
     keys: {
       title: 'Telecomandi',
@@ -180,6 +188,7 @@ export const messages = {
       off: 'Spento',
       follow: 'Segui',
       followOff: 'Segui spento',
+      followQuiet: 'Segui è fermo fino alla prossima accensione.',
       followAuto: 'Automatico · ogni 3 min',
       followSetup: 'Tocca per prepararlo',
       remoteHint: 'Tasto pieno: invia. Tasto tratteggiato: punta il telecomando originale e impara.',
@@ -413,6 +422,7 @@ export const messages = {
         follow: {
           sent: 'Segnale silenzioso di Segui a {device}: {temp} °C',
           activation: 'Attivazione Segui inviata a {remote}. Il condizionatore dovrebbe suonare.',
+          quiet: 'Segui fermo su {remote} fino alla prossima accensione.',
           planned: 'Segui ha preparato {temp} °C per {remote} senza inviarlo',
           stale: 'Segui: sensore fermo',
           range: 'Segui: temperatura fuori intervallo',
@@ -466,6 +476,7 @@ export const messages = {
         field: 'La risposta del sensore non contiene la temperatura',
         in_use: 'Questo sensore è usato da Segui. Disattiva Segui prima di toglierlo.',
         not_found: 'Sensore non trovato',
+        name: 'Scrivi un nome',
       },
       tapo: {
         account: 'Servono email e password dell’account Tapo',

@@ -51,6 +51,7 @@ export interface Sensor {
   name: string
   adapter_type: string
   config?: Record<string, unknown>
+  temperature_c?: number | null
 }
 
 export interface Reading {
@@ -117,6 +118,7 @@ export interface FollowProfile {
   sensor_id: string
   mode: string
   enabled: boolean
+  remote_id?: string | null
 }
 
 export interface FollowStatus {
@@ -363,6 +365,10 @@ export function listSensors(): Promise<Sensor[]> {
   return request('/api/sensors')
 }
 
+export function updateSensor(id: string, name: string): Promise<Sensor> {
+  return request(`/api/sensors/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+}
+
 export function createManualSensor(name: string): Promise<Sensor> {
   return request('/api/sensors', {
     method: 'POST',
@@ -401,6 +407,7 @@ export function createProfile(input: {
   enabled?: boolean
   intervalSeconds?: number
   activationCodeId?: string
+  remoteId?: string
 }): Promise<FollowProfile> {
   return request('/api/follow-me', {
     method: 'POST',
@@ -413,6 +420,7 @@ export function createProfile(input: {
       enabled: input.enabled ?? false,
       interval_seconds: input.intervalSeconds ?? 60,
       activation_code_id: input.activationCodeId ?? null,
+      remote_id: input.remoteId ?? null,
     }),
   })
 }

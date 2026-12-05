@@ -9,10 +9,13 @@ import {
   discoverDevices,
   listDevices,
   provisionWifi,
+  listSensors,
   testDevice,
   updateDevice,
+  updateSensor,
   type Device,
   type DiscoveredDevice,
+  type Sensor,
 } from '../api'
 import { useLiveRefresh } from '../live'
 
@@ -23,6 +26,7 @@ const searched = ref(false)
 const errorKey = ref('')
 const notice = ref('')
 const devices = ref<Device[]>([])
+const sensors = ref<Sensor[]>([])
 const found = ref<DiscoveredDevice[]>([])
 const foundNames = ref<Record<string, string>>({})
 const name = ref('')
@@ -33,6 +37,7 @@ const security = ref(3)
 const provisioning = ref(false)
 const confirmingId = ref('')
 const renamingId = ref('')
+const renamingSensorId = ref('')
 const renameName = ref('')
 
 function showError(error: unknown) {
@@ -42,7 +47,9 @@ function showError(error: unknown) {
 }
 
 async function reload() {
-  devices.value = await listDevices()
+  const [nextDevices, nextSensors] = await Promise.all([listDevices(), listSensors()])
+  devices.value = nextDevices
+  sensors.value = nextSensors
 }
 
 onMounted(async () => {
@@ -56,7 +63,8 @@ onMounted(async () => {
 })
 
 useLiveRefresh(() => reload(), {
-  when: () => !discovering.value && !provisioning.value && renamingId.value === '',
+  when: () =>
+    !discovering.value && !provisioning.value && renamingId.value === '' && renamingSensorId.value === '',
 })
 
 async function joinWifi() {
@@ -129,6 +137,7 @@ async function addFound(item: DiscoveredDevice) {
 
 function startRename(device: Device) {
   confirmingId.value = ''
+  renamingSensorId.value = ''
   errorKey.value = ''
   renameName.value = device.name
   renamingId.value = device.id
@@ -151,6 +160,60 @@ async function saveRename(device: Device) {
       item.id === updated.id ? { ...item, name: updated.name } : item,
     )
     renamingId.value = ''
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function formatTemp(value: number): string {
+  return `${value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°`
+}
+
+function sensorTemperature(sensor: Sensor): string {
+  const value = sensor.temperature_c
+  if (typeof value !== 'number' || !Number.isFinite(value)) return ''
+  return formatTemp(value)
+}
+
+function sensorLabel(sensor: Sensor): string {
+  const kinds: Record<string, string> = {
+    tapo: 'devices.sensorTapo',
+    manual: 'devices.sensorManual',
+    http_json: 'devices.sensorHttp',
+    push: 'devices.sensorPush',
+    ble: 'devices.sensorBle',
+  }
+  const key = kinds[sensor.adapter_type]
+  const kind = t(key ?? 'devices.sensorOther')
+  const host = sensor.config?.host
+  return typeof host === 'string' && host.trim() ? `${kind} · ${host.trim()}` : kind
+}
+
+function startRenameSensor(sensor: Sensor) {
+  confirmingId.value = ''
+  renamingId.value = ''
+  errorKey.value = ''
+  renameName.value = sensor.name
+  renamingSensorId.value = sensor.id
+}
+
+async function saveRenameSensor(sensor: Sensor) {
+  const next = renameName.value.trim()
+  if (!next) {
+    errorKey.value = 'errors.sensor.name'
+    return
+  }
+  if (next === sensor.name) {
+    renamingSensorId.value = ''
+    return
+  }
+  errorKey.value = ''
+  try {
+    const updated = await updateSensor(sensor.id, next)
+    sensors.value = sensors.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renamingSensorId.value = ''
   } catch (error) {
     showError(error)
   }
@@ -284,6 +347,78 @@ async function remove(device: Device) {
               class="btn"
               type="button"
               @click="renamingId = ''"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </form>
+        </li>
+      </ul>
+    </section>
+    <section>
+      <h2 class="section-title">
+        {{ t('devices.sensors') }}
+      </h2>
+      <p
+        v-if="!loading && sensors.length === 0 && !errorKey"
+        class="empty"
+        data-testid="sensors-empty"
+      >
+        {{ t('devices.sensorsEmpty') }}
+      </p>
+      <ul
+        v-else-if="!loading"
+        class="stack"
+      >
+        <li
+          v-for="sensor in sensors"
+          :key="sensor.id"
+          class="card"
+        >
+          <div class="card-head">
+            <div class="card-main">
+              <strong>{{ sensor.name }}</strong>
+              <span class="meta">{{ sensorLabel(sensor) }}</span>
+            </div>
+            <span
+              v-if="sensorTemperature(sensor)"
+              class="sensor-reading"
+              data-testid="sensor-temp"
+            >{{ sensorTemperature(sensor) }}</span>
+          </div>
+          <div class="actions">
+            <button
+              v-if="renamingSensorId !== sensor.id"
+              class="text-action"
+              type="button"
+              data-action="rename-sensor"
+              @click="startRenameSensor(sensor)"
+            >
+              {{ t('common.rename') }}
+            </button>
+          </div>
+          <form
+            v-if="renamingSensorId === sensor.id"
+            @submit.prevent="saveRenameSensor(sensor)"
+          >
+            <label class="field">
+              <span>{{ t('common.name') }}</span>
+              <input
+                v-model="renameName"
+                name="sensor-rename"
+                required
+                autofocus
+              >
+            </label>
+            <button
+              class="btn btn-primary"
+              type="submit"
+            >
+              {{ t('common.save') }}
+            </button>
+            <button
+              class="btn"
+              type="button"
+              @click="renamingSensorId = ''"
             >
               {{ t('common.cancel') }}
             </button>

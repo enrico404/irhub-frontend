@@ -150,6 +150,7 @@ const followLine = computed(() => {
   if (!activeProfile.value) return t('climate.followOff')
   const status = statuses.value.find((item) => item.profile_id === activeProfile.value?.id)
   if (!status) return t('climate.followWaiting')
+  if (status.detail === 'quiet') return t('climate.followQuiet')
   const sensor = status.sensor_c == null ? '—' : formatTemp(status.sensor_c)
   const reported = status.reported_c == null ? '—' : formatTemp(status.reported_c)
   if (status.health === 'ok') {
@@ -722,7 +723,7 @@ async function press(name: string): Promise<'sent' | 'learned' | false> {
   try {
     if (existing) {
       await sendCode(existing.id)
-      if (name === 'power') await refreshLive()
+      if (name === 'power' || name === 'off') await refreshLive()
       else noticeKey.value = 'climate.sent'
       return 'sent'
     }
@@ -940,6 +941,7 @@ async function toggleFollow() {
       enabled: false,
       intervalSeconds: 180,
       activationCodeId: isMidea.value ? undefined : activation?.id,
+      remoteId: remoteId.value,
     })
     const previous = followIds.value[remoteId.value]
     const claimedByAnother = Object.entries(clonedFollowMap()).some(

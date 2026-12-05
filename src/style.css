@@ -625,6 +625,15 @@ a.btn {
   justify-content: space-between;
 }
 
+.sensor-reading {
+  flex: none;
+  font-size: 1.2rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
