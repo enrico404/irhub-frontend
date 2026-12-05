@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EventRow } from './api'
 import { EMPTY_NAMES, describeEvent, eventValues } from './eventText'
+import { messages } from './i18n'
 
 const NAMES = {
   devices: [{ id: 'dev', name: 'Universal Remote', ip: '1.1.1.1', mac: 'aa', model: 'rm4_mini', auth_state: 'ok' }],
@@ -44,7 +45,29 @@ describe('eventText', () => {
   it('resolves a remote name and an unknown id honestly', () => {
     expect(eventValues(row({ data: { remote_id: 'rem' } }), NAMES).remote).toBe('Condizionatore')
     expect(eventValues(row({ data: { remote_id: 'gone' } }), NAMES).remote).toBe('sconosciuto')
+    expect(eventValues(row({ data: { device_id: 'dev' } }), NAMES).remote).toBe('Universal Remote')
     expect(eventValues(row(), EMPTY_NAMES).device).toBe('—')
+  })
+
+  it('names the climate an infrared signal was sent to', () => {
+    const event = row({
+      message: 'send.ok',
+      data: { remote_id: 'rem', device_id: 'dev', name: 'clima 24' },
+    })
+    const phrase = describeEvent(
+      event,
+      NAMES,
+      (key, values) => {
+        const template = key.split('.').reduce<unknown>((node, part) => {
+          if (node && typeof node === 'object' && part in node) return (node as Record<string, unknown>)[part]
+          return undefined
+        }, messages.it)
+        const text = typeof template === 'string' ? template : key
+        return text.replace(/\{(\w+)\}/g, (_match, name: string) => String(values[name] ?? ''))
+      },
+      (key) => key.startsWith('log.events.'),
+    )
+    expect(phrase).toBe('Inviato a Condizionatore: clima 24')
   })
 
   it('reads a routine event by its name instead of showing the raw key', () => {

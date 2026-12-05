@@ -20,6 +20,12 @@ function named(id: unknown, rows: { id: string; name: string }[]): string {
   return rows.find((item) => item.id === id)?.name ?? 'sconosciuto'
 }
 
+/** The air conditioner the signal went to, or the Broadlink when no climate is linked. */
+function climateName(data: Record<string, unknown>, names: EventNames): string {
+  if (typeof data.remote_id === 'string' && data.remote_id) return named(data.remote_id, names.remotes)
+  return named(data.device_id, names.devices)
+}
+
 function temperature(value: unknown): string {
   if (typeof value !== 'number') return '—'
   return value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -31,7 +37,7 @@ export function eventValues(event: EventRow, names: EventNames): Record<string, 
   return {
     sensor: named(data.sensor_id, names.sensors),
     device: named(data.device_id, names.devices),
-    remote: named(data.remote_id, names.remotes),
+    remote: climateName(data, names),
     temp: temperature(data.temperature_c),
     sensorTemp: temperature(data.sensor_c),
     name: typeof data.name === 'string' && data.name ? data.name : 'tasto',

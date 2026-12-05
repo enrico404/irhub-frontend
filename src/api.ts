@@ -266,10 +266,18 @@ export function sendCode(codeId: string): Promise<void> {
   return request(`/api/codes/${codeId}/send`, { method: 'POST' })
 }
 
-export function sendRaw(deviceId: string, frameHex: string): Promise<void> {
+export function sendRaw(
+  deviceId: string,
+  frameHex: string,
+  remote?: { id: string; name: string },
+): Promise<void> {
   return request(`/api/devices/${deviceId}/send`, {
     method: 'POST',
-    body: JSON.stringify({ frame_hex: frameHex }),
+    body: JSON.stringify({
+      frame_hex: frameHex,
+      remote_id: remote?.id ?? null,
+      name: remote?.name ?? null,
+    }),
   })
 }
 

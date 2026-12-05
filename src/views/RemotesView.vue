@@ -617,7 +617,10 @@ async function bump(delta: number) {
     noticeKey.value = ''
     busy.value = delta > 0 ? 'up' : 'down'
     try {
-      await sendRaw(deviceId.value, withMideaTemp(withFan, next))
+      await sendRaw(deviceId.value, withMideaTemp(withFan, next), {
+        id: remoteId.value,
+        name: `clima ${next}`,
+      })
       target.value = next
       await updateRemote(remoteId.value, { targetC: next })
       noticeKey.value = 'climate.sent'

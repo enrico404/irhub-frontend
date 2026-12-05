@@ -404,13 +404,13 @@ export const messages = {
           cancelled: 'Apprendimento annullato',
         },
         send: {
-          ok: 'Inviato: {name}',
-          failed: 'Invio non riuscito: {name}',
+          ok: 'Inviato a {remote}: {name}',
+          failed: 'Invio non riuscito a {remote}: {name}',
         },
         follow: {
-          sent: 'Segnale silenzioso di Segui: {temp} °C',
-          activation: 'Attivazione Segui inviata. Il condizionatore dovrebbe suonare.',
-          planned: 'Segui ha preparato {temp} °C senza inviarlo',
+          sent: 'Segnale silenzioso di Segui a {remote}: {temp} °C',
+          activation: 'Attivazione Segui inviata a {remote}. Il condizionatore dovrebbe suonare.',
+          planned: 'Segui ha preparato {temp} °C per {remote} senza inviarlo',
           stale: 'Segui: sensore fermo',
           range: 'Segui: temperatura fuori intervallo',
           codec: 'Segui: nessun segnale per questa temperatura',
@@ -477,7 +477,10 @@ export const messages = {
         no_midea: 'Questo condizionatore non ha un comando automatico dei gradi. Usa i tasti dalla schermata Clima.',
         remote: 'Il telecomando scelto non esiste più',
       },
-      remote: { not_found: 'Telecomando non trovato' },
+      remote: {
+        not_found: 'Telecomando non trovato',
+        device: 'Questo clima non appartiene a questo BroadLink',
+      },
       code: {
         frame: 'Il segnale infrarosso non è valido',
         not_found: 'Questo tasto non esiste più sul telecomando',
