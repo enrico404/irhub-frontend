@@ -127,4 +127,63 @@ describe('DevicesView', () => {
     expect((wrapper.get('input[name="home-wifi-password"]').element as HTMLInputElement).value).toBe('')
     expect(wrapper.text()).toContain('Ricollega questo computer')
   })
+
+  it('renames a saved broadlink', async () => {
+    const patches: { path: string; body: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+          patches.push({ path, body: String(init?.body ?? '') })
+          const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'room',
+              name: body.name,
+              ip: '192.168.1.20',
+              mac: 'aa:bb:cc:dd:ee:ff',
+              model: 'rm4_mini',
+              auth_state: 'authenticated',
+            }),
+          }
+        }
+        if (path === '/api/devices' && method === 'GET') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [
+              {
+                id: 'room',
+                name: 'Soggiorno',
+                ip: '192.168.1.20',
+                mac: 'aa:bb:cc:dd:ee:ff',
+                model: 'rm4_mini',
+                auth_state: 'authenticated',
+              },
+            ],
+          }
+        }
+        return { ok: true, status: 200, json: async () => [] }
+      }),
+    )
+
+    const wrapper = mount(DevicesView, { global: { plugins: [createAppI18n()] } })
+    await flushPromises()
+    await wrapper.get('[data-action="rename-device"]').trigger('click')
+    await wrapper.get('input[name="device-rename"]').setValue('  Camera  ')
+    const form = wrapper.findAll('form').find((item) => item.find('input[name="device-rename"]').exists())
+    expect(form).toBeTruthy()
+    await form!.trigger('submit')
+    await flushPromises()
+
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.path).toBe('/api/devices/room')
+    expect(JSON.parse(patches[0]?.body ?? '{}')).toEqual({ name: 'Camera' })
+    expect(wrapper.text()).toContain('Camera')
+    expect(wrapper.find('input[name="device-rename"]').exists()).toBe(false)
+  })
 })

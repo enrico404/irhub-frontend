@@ -10,6 +10,7 @@ import {
   listDevices,
   provisionWifi,
   testDevice,
+  updateDevice,
   type Device,
   type DiscoveredDevice,
 } from '../api'
@@ -31,6 +32,8 @@ const wifiPassword = ref('')
 const security = ref(3)
 const provisioning = ref(false)
 const confirmingId = ref('')
+const renamingId = ref('')
+const renameName = ref('')
 
 function showError(error: unknown) {
   notice.value = ''
@@ -53,7 +56,7 @@ onMounted(async () => {
 })
 
 useLiveRefresh(() => reload(), {
-  when: () => !discovering.value && !provisioning.value,
+  when: () => !discovering.value && !provisioning.value && renamingId.value === '',
 })
 
 async function joinWifi() {
@@ -124,6 +127,35 @@ async function addFound(item: DiscoveredDevice) {
   }
 }
 
+function startRename(device: Device) {
+  confirmingId.value = ''
+  errorKey.value = ''
+  renameName.value = device.name
+  renamingId.value = device.id
+}
+
+async function saveRename(device: Device) {
+  const next = renameName.value.trim()
+  if (!next) {
+    errorKey.value = 'errors.device.name'
+    return
+  }
+  if (next === device.name) {
+    renamingId.value = ''
+    return
+  }
+  errorKey.value = ''
+  try {
+    const updated = await updateDevice(device.id, next)
+    devices.value = devices.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renamingId.value = ''
+  } catch (error) {
+    showError(error)
+  }
+}
+
 async function check(device: Device) {
   errorKey.value = ''
   try {
@@ -137,6 +169,7 @@ async function check(device: Device) {
 async function remove(device: Device) {
   if (confirmingId.value !== device.id) {
     confirmingId.value = device.id
+    if (renamingId.value === device.id) renamingId.value = ''
     return
   }
   errorKey.value = ''
@@ -218,7 +251,43 @@ async function remove(device: Device) {
             >
               {{ t('devices.test') }}
             </button>
+            <button
+              v-if="renamingId !== device.id"
+              class="text-action"
+              type="button"
+              data-action="rename-device"
+              @click="startRename(device)"
+            >
+              {{ t('common.rename') }}
+            </button>
           </div>
+          <form
+            v-if="renamingId === device.id"
+            @submit.prevent="saveRename(device)"
+          >
+            <label class="field">
+              <span>{{ t('common.name') }}</span>
+              <input
+                v-model="renameName"
+                name="device-rename"
+                required
+                autofocus
+              >
+            </label>
+            <button
+              class="btn btn-primary"
+              type="submit"
+            >
+              {{ t('common.save') }}
+            </button>
+            <button
+              class="btn"
+              type="button"
+              @click="renamingId = ''"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </form>
         </li>
       </ul>
     </section>

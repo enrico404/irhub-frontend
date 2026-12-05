@@ -548,6 +548,54 @@ a.btn {
   color: var(--muted);
 }
 
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 22px;
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+.section-head + .chips {
+  margin-top: 10px;
+}
+
+.quiet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.text-action {
+  width: fit-content;
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.text-action:hover,
+.text-action:focus-visible {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.text-action:disabled {
+  opacity: 0.45;
+}
+
 .dot {
   display: inline-block;
   width: 0.45em;
@@ -635,8 +683,7 @@ a.btn {
   font-size: 1rem;
 }
 
-.chips,
-.tool-row {
+.chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -818,6 +865,57 @@ body:has(.is-menu) {
   font-weight: 500;
 }
 
+.remote-caption .caption-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #f6f1e8;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.caption-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.remote-caption .caption-name {
+  color: #f6f1e8;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.name-edit {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  color: #f6f1e8;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.name-form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.name-form .field span {
+  color: #c8b8a4;
+}
+
+.name-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .keypad {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -870,7 +968,7 @@ body:has(.is-menu) {
 
 .remote-keys {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 16px;
 }

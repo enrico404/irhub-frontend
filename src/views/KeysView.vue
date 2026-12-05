@@ -9,6 +9,7 @@ import {
   deleteCode,
   deleteRemote,
   learnCode,
+  updateDevice,
   updateRemote,
   listCodes,
   listDevices,
@@ -31,9 +32,11 @@ const deviceId = ref('')
 const remoteId = ref('')
 const remoteName = ref('')
 const renameName = ref('')
+const deviceRename = ref('')
 const buttonName = ref('')
 const adding = ref(false)
 const renaming = ref(false)
+const renamingDevice = ref(false)
 const busy = ref(false)
 const listening = ref(false)
 const confirmingCode = ref('')
@@ -80,6 +83,7 @@ watch(deviceId, async (id, previous) => {
   try {
     confirmingRemote.value = false
     renaming.value = false
+    renamingDevice.value = false
     await loadRemotes()
     await loadCodes()
   } catch (error) {
@@ -108,7 +112,7 @@ useLiveRefresh(async () => {
   await loadRemotes()
   await loadCodes()
 }, {
-  when: () => !busy.value && !listening.value && !confirmingRemote.value && !renaming.value && confirmingCode.value === '',
+  when: () => !busy.value && !listening.value && !confirmingRemote.value && !renaming.value && !renamingDevice.value && confirmingCode.value === '',
 })
 
 async function addRemote() {
@@ -124,10 +128,49 @@ async function addRemote() {
   }
 }
 
+function openDeviceRename() {
+  const current = selectedDevice.value
+  if (!current || busy.value) return
+  renaming.value = false
+  adding.value = false
+  confirmingRemote.value = false
+  deviceRename.value = current.name
+  renamingDevice.value = true
+}
+
+async function submitDeviceRename() {
+  const current = selectedDevice.value
+  const name = deviceRename.value.trim()
+  if (!current || busy.value) return
+  if (!name) {
+    errorKey.value = 'errors.device.name'
+    return
+  }
+  if (name === current.name) {
+    renamingDevice.value = false
+    return
+  }
+  errorKey.value = ''
+  busy.value = true
+  try {
+    const updated = await updateDevice(current.id, name)
+    devices.value = devices.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renamingDevice.value = false
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = false
+  }
+}
+
 function openRename() {
   const current = selectedRemote.value
   if (!current || busy.value) return
   confirmingRemote.value = false
+  renamingDevice.value = false
+  adding.value = false
   renameName.value = current.name
   renaming.value = true
 }
@@ -280,6 +323,11 @@ async function removeCode(code: Code) {
       <strong>{{ t('keys.emptyDevices') }}</strong>
     </section>
     <template v-else-if="!loading">
+      <div class="section-head">
+        <p class="section-title">
+          {{ t('remotes.device') }}
+        </p>
+      </div>
       <div
         class="chips"
         :aria-label="t('remotes.device')"
@@ -294,7 +342,47 @@ async function removeCode(code: Code) {
         >
           {{ device.name }}
         </button>
+        <button
+          v-if="deviceId && !renamingDevice"
+          class="text-action"
+          type="button"
+          data-action="rename-device"
+          :disabled="busy"
+          @click="openDeviceRename"
+        >
+          {{ t('common.rename') }}
+        </button>
       </div>
+      <form
+        v-if="renamingDevice"
+        class="panel"
+        @submit.prevent="submitDeviceRename"
+      >
+        <label class="field">
+          <span>{{ t('common.name') }}</span>
+          <input
+            v-model="deviceRename"
+            name="device-name"
+            required
+            autofocus
+          >
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="busy"
+        >
+          {{ t('common.save') }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          :disabled="busy"
+          @click="renamingDevice = false"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </form>
       <div
         class="chips"
         :aria-label="t('keys.title')"
@@ -349,9 +437,54 @@ async function removeCode(code: Code) {
           :aria-label="selectedRemote.name"
         >
           <p class="remote-caption">
-            {{ selectedRemote.name }}
+            <span class="caption-line">
+              <span class="caption-name">{{ selectedRemote.name }}</span>
+              <button
+                v-if="!renaming"
+                class="name-edit"
+                type="button"
+                data-action="rename-remote"
+                :disabled="busy"
+                @click="openRename"
+              >
+                {{ t('common.rename') }}
+              </button>
+            </span>
             <span>{{ t('keys.from') }} {{ selectedDevice?.name }}</span>
           </p>
+          <form
+            v-if="renaming"
+            class="name-form"
+            @submit.prevent="submitRename"
+          >
+            <label class="field">
+              <span>{{ t('common.name') }}</span>
+              <input
+                v-model="renameName"
+                name="remote-name"
+                required
+                autofocus
+                :disabled="busy"
+              >
+            </label>
+            <div class="name-form-actions">
+              <button
+                class="btn btn-primary"
+                type="submit"
+                :disabled="busy"
+              >
+                {{ t('common.save') }}
+              </button>
+              <button
+                class="btn"
+                type="button"
+                :disabled="busy"
+                @click="renaming = false"
+              >
+                {{ t('common.cancel') }}
+              </button>
+            </div>
+          </form>
           <p
             v-if="codes.length === 0"
             class="lcd-follow"
@@ -419,44 +552,6 @@ async function removeCode(code: Code) {
               </div>
             </li>
           </ul>
-          <form
-            v-if="renaming"
-            @submit.prevent="submitRename"
-          >
-            <label class="field">
-              <span>{{ t('common.name') }}</span>
-              <input
-                v-model="renameName"
-                name="remote-name"
-                required
-                autofocus
-                :disabled="busy"
-              >
-            </label>
-            <button
-              class="btn btn-primary"
-              type="submit"
-              :disabled="busy"
-            >
-              {{ t('common.save') }}
-            </button>
-            <button
-              class="btn"
-              type="button"
-              :disabled="busy"
-              @click="renaming = false"
-            >
-              {{ t('common.cancel') }}
-            </button>
-          </form>
-          <button
-            v-else
-            class="btn"
-            type="button"
-            @click="openRename"
-          >
-            {{ t('common.rename') }}
-          </button>
           <button
             class="btn btn-danger"
             type="button"

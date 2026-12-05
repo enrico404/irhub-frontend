@@ -756,6 +756,48 @@ describe('RemotesView', () => {
     wrapper.unmount()
   })
 
+  it('learns swing from the original remote, then sends it', async () => {
+    const calls: string[] = []
+    let codes: { id: string; remote_id: string; name: string; frame_hex: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes') && method === 'GET') return ok(codes)
+        if (path.endsWith('/learn') && method === 'POST') {
+          codes = [...codes, { id: 'swing', remote_id: 'rem', name: 'swing', frame_hex: 'cc' }]
+          return ok({ id: 'swing', remote_id: 'rem', name: 'swing', frame_hex: 'cc' })
+        }
+        if (path.includes('/send')) return ok({})
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Swing'))
+    const swing = wrapper.findAll('button').find((button) => button.text() === 'Swing')
+    expect(swing).toBeTruthy()
+    expect(swing!.classes()).toContain('is-missing')
+
+    await swing!.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.includes('/learn') && call.includes('"name":"swing"'))).toBe(true)
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Swing')!.classes()).not.toContain(
+      'is-missing',
+    )
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Swing')!.trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call.startsWith('POST /api/codes/swing/send'))).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('renames a climate that is already set up', async () => {
     const patches: { path: string; body: string }[] = []
     vi.stubGlobal(
@@ -778,8 +820,8 @@ describe('RemotesView', () => {
     )
 
     const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Rinomina'))
-    await wrapper.findAll('button').find((button) => button.text() === 'Rinomina')!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-action="rename-remote"]').exists()).toBe(true))
+    await wrapper.get('[data-action="rename-remote"]').trigger('click')
     const input = wrapper.get('input[name="remote-name"]')
     expect((input.element as HTMLInputElement).value).toBe('Condizionatore')
     await input.setValue('  Camera  ')
@@ -799,6 +841,46 @@ describe('RemotesView', () => {
     })
     expect(wrapper.text()).toContain('Camera')
     expect(wrapper.find('input[name="remote-name"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('renames the broadlink shown above the climate', async () => {
+    const patches: { path: string; body: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method === 'PATCH') {
+          patches.push({ path, body: String(init?.body ?? '') })
+          const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string }
+          return ok({ ...device, name: body.name })
+        }
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status' || path.includes('/readings')) return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.find('[data-action="rename-device"]').exists()).toBe(true))
+    await wrapper.get('[data-action="rename-device"]').trigger('click')
+    const input = wrapper.get('input[name="device-name"]')
+    expect((input.element as HTMLInputElement).value).toBe('Sala')
+    await input.setValue('  Soggiorno  ')
+    const form = wrapper.findAll('form').find((item) => item.find('input[name="device-name"]').exists())
+    expect(form).toBeTruthy()
+    await form!.trigger('submit')
+    await flushPromises()
+
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.path).toBe('/api/devices/dev')
+    expect(JSON.parse(patches[0]?.body ?? '{}')).toEqual({ name: 'Soggiorno' })
+    expect(wrapper.text()).toContain('Soggiorno')
+    expect(wrapper.find('input[name="device-name"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

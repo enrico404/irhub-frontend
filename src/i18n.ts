@@ -115,6 +115,7 @@ export const messages = {
     },
     keys: {
       title: 'Telecomandi',
+      remote: 'Telecomando',
       lead: 'Un telecomando per ogni apparecchio. Impari il tasto una volta e il BroadLink scelto lo ripete.',
       add: 'Nuovo telecomando',
       emptyDevices: 'Prima aggiungi un BroadLink',
@@ -170,6 +171,7 @@ export const messages = {
       power: 'Accensione',
       heat: 'Caldo',
       cool: 'Freddo',
+      swing: 'Swing',
       auto: 'Auto',
       dry: 'Deumid.',
       fan: 'Ventola',
@@ -439,6 +441,7 @@ export const messages = {
         locked: 'Sblocca il dispositivo nell’app BroadLink e riprova.',
         busy: 'Il dispositivo è occupato',
         unreachable: 'Il dispositivo non risponde',
+        name: 'Scrivi un nome',
         not_found: 'Dispositivo non trovato',
         exists: 'Questo BroadLink è già stato aggiunto',
       },

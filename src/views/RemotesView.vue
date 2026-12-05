@@ -29,6 +29,7 @@ import {
   sendCode,
   sendRaw,
   setProfileEnabled,
+  updateDevice,
   updateRemote,
   type Code,
   type Device,
@@ -42,13 +43,14 @@ import {
 import { readMidea, readMideaFollowMe, withMideaFan, withMideaTemp } from '../midea'
 import { useLiveRefresh } from '../live'
 
-const ROLES = ['power', 'heat', 'cool', 'off'] as const
+const ROLES = ['power', 'heat', 'cool', 'swing', 'off'] as const
 const KEY_ROLES = [
   'power',
   'up',
   'down',
   'heat',
   'cool',
+  'swing',
   'fan-1',
   'fan-2',
   'fan-3',
@@ -83,7 +85,9 @@ const remoteName = ref('')
 const adding = ref(false)
 const cloning = ref(false)
 const renaming = ref(false)
+const renamingDevice = ref(false)
 const renameName = ref('')
+const deviceRename = ref('')
 const cloneName = ref('')
 const cloneDeviceId = ref('')
 const cloneSensorId = ref('')
@@ -485,7 +489,7 @@ useLiveRefresh(
   },
   {
     intervalMs: 20000,
-    when: () => !busy.value && !listening.value && !renaming.value,
+    when: () => !busy.value && !listening.value && !renaming.value && !renamingDevice.value,
   },
 )
 
@@ -497,6 +501,7 @@ watch(deviceId, async (id, previous) => {
   if (!id || id === previous || loading.value) return
   cloning.value = false
   renaming.value = false
+  renamingDevice.value = false
   try {
     await loadDevice()
   } catch (error) {
@@ -544,11 +549,49 @@ function preferredCloneKey(currentSensorId: string | null | undefined, choices: 
   return choices.find((item) => item.sensorId !== (currentSensorId ?? null))?.key ?? choices[0]?.key ?? ''
 }
 
+function openDeviceRename() {
+  const current = devices.value.find((item) => item.id === deviceId.value)
+  if (!current || busy.value) return
+  cloning.value = false
+  renaming.value = false
+  adding.value = false
+  deviceRename.value = current.name
+  renamingDevice.value = true
+}
+
+async function submitDeviceRename() {
+  const current = devices.value.find((item) => item.id === deviceId.value)
+  const name = deviceRename.value.trim()
+  if (!current || busy.value) return
+  if (!name) {
+    errorKey.value = 'errors.device.name'
+    return
+  }
+  if (name === current.name) {
+    renamingDevice.value = false
+    return
+  }
+  errorKey.value = ''
+  busy.value = 'rename-device'
+  try {
+    const updated = await updateDevice(current.id, name)
+    devices.value = devices.value.map((item) =>
+      item.id === updated.id ? { ...item, name: updated.name } : item,
+    )
+    renamingDevice.value = false
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = ''
+  }
+}
+
 function openRename() {
   const current = selectedRemote.value
   if (!current || busy.value) return
   cloning.value = false
   adding.value = false
+  renamingDevice.value = false
   renameName.value = current.name
   renaming.value = true
 }
@@ -584,6 +627,7 @@ async function openClone() {
   const current = selectedRemote.value
   if (!current) return
   renaming.value = false
+  renamingDevice.value = false
   cloneName.value = `${current.name} copia`
   cloneDeviceId.value = devices.value.find((item) => item.id !== deviceId.value)?.id ?? deviceId.value
   let choices = savedCloneChoices()
@@ -1058,9 +1102,11 @@ async function useChild(child: TapoChild) {
       <span>{{ t('climate.emptyDevicesHint') }}</span>
     </section>
     <template v-else-if="!loading">
-      <p class="section-title">
-        {{ t('remotes.device') }}
-      </p>
+      <div class="section-head">
+        <p class="section-title">
+          {{ t('remotes.device') }}
+        </p>
+      </div>
       <div
         class="chips"
         role="group"
@@ -1076,10 +1122,51 @@ async function useChild(child: TapoChild) {
         >
           {{ device.name }}
         </button>
+        <button
+          v-if="deviceId && !renamingDevice"
+          class="text-action"
+          type="button"
+          data-action="rename-device"
+          :disabled="busy !== ''"
+          @click="openDeviceRename"
+        >
+          {{ t('common.rename') }}
+        </button>
       </div>
-      <p class="section-title">
-        {{ t('remotes.remote') }}
-      </p>
+      <form
+        v-if="renamingDevice"
+        class="panel"
+        @submit.prevent="submitDeviceRename"
+      >
+        <label class="field">
+          <span>{{ t('common.name') }}</span>
+          <input
+            v-model="deviceRename"
+            name="device-name"
+            required
+            autofocus
+          >
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+          :disabled="busy === 'rename-device'"
+        >
+          {{ t('common.save') }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          @click="renamingDevice = false"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </form>
+      <div class="section-head">
+        <p class="section-title">
+          {{ t('remotes.remote') }}
+        </p>
+      </div>
       <div
         class="chips"
         role="group"
@@ -1127,27 +1214,6 @@ async function useChild(child: TapoChild) {
           {{ t('common.add') }}
         </button>
       </form>
-      <div
-        v-if="selectedRemote && !cloning && !renaming"
-        class="tool-row"
-      >
-        <button
-          class="btn"
-          type="button"
-          :disabled="busy !== ''"
-          @click="openRename"
-        >
-          {{ t('common.rename') }}
-        </button>
-        <button
-          class="btn"
-          type="button"
-          :disabled="busy !== ''"
-          @click="openClone"
-        >
-          {{ t('climate.clone') }}
-        </button>
-      </div>
       <form
         v-if="selectedRemote && renaming"
         class="panel"
@@ -1251,6 +1317,34 @@ async function useChild(child: TapoChild) {
         class="remote"
         :aria-label="selectedRemote.name"
       >
+        <p class="remote-caption">
+          <span class="caption-line">
+            <span class="caption-name">{{ selectedRemote.name }}</span>
+            <span
+              v-if="!renaming && !cloning"
+              class="caption-actions"
+            >
+              <button
+                class="name-edit"
+                type="button"
+                data-action="rename-remote"
+                :disabled="busy !== ''"
+                @click="openRename"
+              >
+                {{ t('common.rename') }}
+              </button>
+              <button
+                class="name-edit"
+                type="button"
+                data-action="clone"
+                :disabled="busy !== ''"
+                @click="openClone"
+              >
+                {{ t('climate.clone') }}
+              </button>
+            </span>
+          </span>
+        </p>
         <div class="lcd">
           <p class="lcd-target">
             {{ target }}°

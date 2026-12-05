@@ -187,6 +187,10 @@ export function createDevice(ip: string, name: string): Promise<Device> {
   return request('/api/devices', { method: 'POST', body: JSON.stringify({ ip, name }) })
 }
 
+export function updateDevice(id: string, name: string): Promise<Device> {
+  return request(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+}
+
 export function provisionWifi(ssid: string, password: string, security: number): Promise<{ accepted: boolean }> {
   return request('/api/devices/provision-wifi', {
     method: 'POST',
