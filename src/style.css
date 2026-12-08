@@ -850,12 +850,43 @@ body:has(.is-menu) {
   margin: 0;
 }
 
+.lcd.is-off {
+  background: #241810;
+  color: #f0d7b0;
+}
+
+.lcd-power {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lcd-power.is-on {
+  color: #7dffa8;
+}
+
+.lcd-power.is-off {
+  color: #ffb25a;
+}
+
+.lcd-power.is-unknown {
+  color: #9dccb4;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 1rem;
+}
+
 .lcd-target {
   font-size: 3.4rem;
   font-weight: 700;
   letter-spacing: -0.05em;
   line-height: 0.95;
   font-variant-numeric: tabular-nums;
+}
+
+.lcd-target.is-off {
+  opacity: 0.45;
 }
 
 .remote-caption {

@@ -47,6 +47,54 @@ describe('routineForm', () => {
     ])
   })
 
+  it('names the Broadlink too, so sala and camera are not the same row', () => {
+    const remotes = [
+      { id: 'sala', device_id: 'sala-dev', name: 'Condizionatore Sala', icon: 'climate' },
+      { id: 'camera', device_id: 'camera-dev', name: 'Condizionatore Camera', icon: 'climate' },
+    ]
+
+    expect(
+      climateChoices(remotes, new Set(['sala', 'camera']), {
+        'sala-dev': 'Remote Sala',
+        'camera-dev': 'Remote Camera',
+      }),
+    ).toEqual([
+      { id: 'sala', label: 'Condizionatore Sala · Remote Sala' },
+      { id: 'camera', label: 'Condizionatore Camera · Remote Camera' },
+    ])
+  })
+
+  it('follows the enabled profile of this conditioner when two share a Broadlink', () => {
+    const step = { ...emptyStep('climate'), remoteId: 'sala', temperature: 20, thenFollow: true }
+    const result = buildPayload({
+      name: 'Sala',
+      times: [{ hour: 7, minute: 30, steps: [step] }],
+      days: [5, 6],
+      recover: false,
+      profileDevice: { stale: 'sala-dev', live: 'sala-dev', camera: 'camera-dev' },
+      remoteDevice: { sala: 'sala-dev', camera: 'camera-dev' },
+      profiles: [
+        { id: 'stale', deviceId: 'sala-dev', remoteId: 'sala', enabled: false },
+        { id: 'camera', deviceId: 'camera-dev', remoteId: 'camera', enabled: true },
+        { id: 'live', deviceId: 'sala-dev', remoteId: 'sala', enabled: true },
+      ],
+    })
+
+    expect(result).toMatchObject({
+      payload: {
+        triggers: [
+          {
+            weekdays: [5, 6],
+            steps: [
+              { type: 'climate_temp', params: { remote_id: 'sala', temperature_c: 20 } },
+              { type: 'follow_me_enable', params: { profile_id: 'live' } },
+            ],
+          },
+        ],
+      },
+    })
+  })
+
   it('labels a profile with its device so two names never look the same', () => {
     expect(
       profileChoices(

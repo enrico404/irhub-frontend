@@ -229,7 +229,7 @@ function setClimateFunction(value: ClimateFunction): void {
           <input
             :value="step.temperature"
             type="number"
-            min="16"
+            min="17"
             max="30"
             step="1"
             @input="set('temperature', Number(($event.target as HTMLInputElement).value))"

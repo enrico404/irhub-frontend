@@ -37,6 +37,7 @@ export interface Remote {
   sensor_id?: string | null
   target_c?: number
   fan_level?: string
+  power?: 'on' | 'off' | 'unknown'
 }
 
 export interface Code {

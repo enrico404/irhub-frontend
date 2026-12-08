@@ -177,6 +177,11 @@ export const messages = {
       up: 'Aumenta',
       down: 'Diminuisci',
       power: 'Accensione',
+      powerState: {
+        on: 'Acceso',
+        off: 'Spento',
+        unknown: 'Non so se è acceso',
+      },
       heat: 'Caldo',
       cool: 'Freddo',
       swing: 'Swing',
@@ -484,14 +489,15 @@ export const messages = {
         auth: 'L’hub ha rifiutato la password. Usa email e password dell’account Tapo, e nell’app attiva Compatibilità con terze parti.',
       },
       codec: { rows: 'Impara almeno una temperatura prima di attivare Segui', tolerance: 'Tolleranza non valida' },
-      routine: {
-        not_found: 'Programmazione non trovata',
-        triggers: 'Scegli almeno un orario',
-        steps: 'Aggiungi almeno un’azione',
-        button: 'Questo tasto non è più sul telecomando. Imparalo di nuovo e riprova.',
-        no_midea: 'Questo condizionatore non ha un comando automatico dei gradi. Usa i tasti dalla schermata Clima.',
-        remote: 'Il telecomando scelto non esiste più',
-      },
+        routine: {
+          not_found: 'Programmazione non trovata',
+          triggers: 'Scegli almeno un orario',
+          steps: 'Aggiungi almeno un’azione',
+          button: 'Questo tasto non è più sul telecomando. Imparalo di nuovo e riprova.',
+          no_midea: 'Questo condizionatore non ha un comando automatico dei gradi. Usa i tasti dalla schermata Clima.',
+          remote: 'Il telecomando scelto non esiste più',
+          room: 'Segui deve restare sullo stesso condizionatore delle altre azioni di quell’orario.',
+        },
       remote: {
         name: 'Scrivi un nome',
         not_found: 'Telecomando non trovato',
@@ -500,6 +506,9 @@ export const messages = {
       code: {
         frame: 'Il segnale infrarosso non è valido',
         not_found: 'Questo tasto non esiste più sul telecomando',
+      },
+      step: {
+        params: 'I gradi devono essere un numero intero fra 17 e 30',
       },
     },
   },

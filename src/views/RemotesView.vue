@@ -216,6 +216,17 @@ const roomLine = computed(() => {
   if (room.value === null) return name
   return `${name} ${formatTemp(room.value)}`
 })
+const powerState = computed(() => {
+  const power = selectedRemote.value?.power
+  if (power === 'on' || power === 'off') return power
+  return 'unknown'
+})
+const powerLabel = computed(() => t(`climate.powerState.${powerState.value}`))
+
+function powerWord(power: string | undefined): string {
+  if (power === 'on' || power === 'off') return t(`climate.powerState.${power}`)
+  return t('climate.powerState.unknown')
+}
 
 function formatTemp(value: number): string {
   return `${value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°`
@@ -721,10 +732,11 @@ async function press(name: string): Promise<'sent' | 'learned' | false> {
   const existing = [...codes.value].reverse().find((code) => code.name === name)
   busy.value = name
   try {
-    if (existing) {
+      if (existing) {
       await sendCode(existing.id)
-      if (name === 'power' || name === 'off') await refreshLive()
-      else noticeKey.value = 'climate.sent'
+      if (name === 'power' || name === 'off' || name === 'heat' || name === 'cool') {
+        await refreshLive()
+      } else noticeKey.value = 'climate.sent'
       return 'sent'
     }
     listening.value = true
@@ -771,8 +783,11 @@ async function bump(delta: number) {
         id: remoteId.value,
         name: `clima ${next}`,
       })
+      const saved = await updateRemote(remoteId.value, { targetC: next })
       target.value = next
-      await updateRemote(remoteId.value, { targetC: next })
+      remotes.value = remotes.value.map((item) =>
+        item.id === saved.id ? { ...item, ...saved } : item,
+      )
       noticeKey.value = 'climate.sent'
     } catch (error) {
       showError(error)
@@ -1183,6 +1198,7 @@ async function useChild(child: TapoChild) {
           @click="remoteId = remote.id"
         >
           <span>{{ remote.name }}</span>
+          <span class="meta">{{ powerWord(remote.power) }}</span>
           <span
             v-if="remoteSensorName(remote.id)"
             class="meta"
@@ -1347,8 +1363,20 @@ async function useChild(child: TapoChild) {
             </span>
           </span>
         </p>
-        <div class="lcd">
-          <p class="lcd-target">
+        <div
+          class="lcd"
+          :class="`is-${powerState}`"
+        >
+          <p
+            class="lcd-power"
+            :class="`is-${powerState}`"
+          >
+            {{ powerLabel }}
+          </p>
+          <p
+            class="lcd-target"
+            :class="{ 'is-off': powerState === 'off' }"
+          >
             {{ target }}°
           </p>
           <p class="lcd-room">

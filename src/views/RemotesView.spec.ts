@@ -37,6 +37,25 @@ describe('RemotesView', () => {
     expect(i18n.global.te('errors.device.not_found')).toBe(true)
   })
 
+  it('shows on the display whether the air conditioner is off', async () => {
+    vi.spyOn(window, 'setInterval').mockImplementation(() => 1)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url)
+      if (path === '/api/devices') return ok([device])
+      if (path.endsWith('/remotes')) return ok([{ ...remote, power: 'off', target_c: 20 }])
+      if (path.endsWith('/codes')) return ok([])
+      if (path === '/api/sensors') return ok([])
+      if (path.includes('follow')) return ok([])
+      return ok([])
+    }))
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+
+    await vi.waitFor(() => expect(wrapper.get('.lcd-power').text()).toBe('Spento'))
+    expect(wrapper.get('.lcd').classes()).toContain('is-off')
+    expect(wrapper.get('.lcd-target').text()).toBe('20°')
+  })
+
   it('keeps the sensor the user picked when an older reading arrives later', async () => {
     let releaseLater: () => void = () => undefined
     const laterReading = new Promise<void>((resolve) => {

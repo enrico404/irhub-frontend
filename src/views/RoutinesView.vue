@@ -87,14 +87,14 @@ const mideaRemotes = computed(() => {
   return found
 })
 
-const remoteOptions = computed(() => remoteChoices(remotes.value))
-const climateOptions = computed(() => climateChoices(remotes.value, mideaRemotes.value))
-const profileOptions = computed<Choice[]>(() =>
-  profileChoices(
-    profiles.value,
-    Object.fromEntries(devices.value.map((device) => [device.id, device.name])),
-  ),
+const deviceNames = computed(() =>
+  Object.fromEntries(devices.value.map((device) => [device.id, device.name])),
 )
+const remoteOptions = computed(() => remoteChoices(remotes.value))
+const climateOptions = computed(() =>
+  climateChoices(remotes.value, mideaRemotes.value, deviceNames.value),
+)
+const profileOptions = computed<Choice[]>(() => profileChoices(profiles.value, deviceNames.value))
 const profileDevice = computed<Record<string, string>>(() =>
   Object.fromEntries(profiles.value.map((profile) => [profile.id, profile.device_id])),
 )
@@ -360,6 +360,12 @@ async function save() {
     recover: recover.value,
     profileDevice: profileDevice.value,
     remoteDevice: remoteDevice.value,
+    profiles: profiles.value.map((profile) => ({
+      id: profile.id,
+      deviceId: profile.device_id,
+      remoteId: profile.remote_id ?? null,
+      enabled: profile.enabled,
+    })),
   })
   if ('problem' in result) {
     errorKey.value = `routines.${result.problem}`

@@ -40,7 +40,7 @@ export function emptyTime(hour = 7, minute = 0): TimeDraft {
 export const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const
 export const WORKDAYS = [0, 1, 2, 3, 4]
 export const WEEKEND = [5, 6]
-export const MIN_TEMP = 16
+export const MIN_TEMP = 17
 export const MAX_TEMP = 30
 
 export function emptyStep(kind: ActionKind = 'remote'): StepDraft {
@@ -68,11 +68,26 @@ export function buttonsOf(codes: Code[]): string[] {
   return names
 }
 
+export interface ProfileLink {
+  id: string
+  deviceId: string
+  remoteId?: string | null
+  enabled?: boolean
+}
+
 /** Remotes whose codes include a Midea command, so a temperature can be written into it. */
-export function climateChoices(remotes: Remote[], mideaRemotes: Set<string>): Choice[] {
+export function climateChoices(
+  remotes: Remote[],
+  mideaRemotes: Set<string>,
+  deviceNames: Record<string, string> = {},
+): Choice[] {
   return remotes
     .filter((remote) => mideaRemotes.has(remote.id))
-    .map((remote) => ({ id: remote.id, label: remote.name }))
+    .map((remote) => {
+      const device = deviceNames[remote.device_id]
+      const label = device ? `${remote.name} · ${device}` : remote.name
+      return { id: remote.id, label }
+    })
 }
 
 export function remoteChoices(remotes: Remote[]): Choice[] {
@@ -124,6 +139,7 @@ export function buildPayload(input: {
   recover: boolean
   profileDevice: Record<string, string>
   remoteDevice: Record<string, string>
+  profiles?: ProfileLink[]
 }): { payload: Payload } | { problem: Problem } {
   const name = input.name.trim()
   if (!name) return { problem: 'needName' }
@@ -137,7 +153,12 @@ export function buildPayload(input: {
 
   const triggers: Payload['triggers'] = []
   for (const time of times) {
-    const actions = actionsOf(time.steps, input.profileDevice, input.remoteDevice)
+    const actions = actionsOf(
+      time.steps,
+      input.profileDevice,
+      input.remoteDevice,
+      input.profiles ?? [],
+    )
     if ('problem' in actions) return actions
     triggers.push({
       weekdays: [...input.days].sort((left, right) => left - right),
@@ -161,6 +182,7 @@ function actionsOf(
   rows: StepDraft[],
   profileDevice: Record<string, string>,
   remoteDevice: Record<string, string>,
+  profiles: ProfileLink[] = [],
 ): { steps: WireStep[] } | { problem: Problem } {
   const steps: WireStep[] = []
   for (const step of rows) {
@@ -198,7 +220,7 @@ function actionsOf(
         params: { remote_id: step.remoteId, temperature_c: temperature },
       })
       if (step.thenFollow) {
-        const profile = profileForDevice(step.remoteId, remoteDevice, profileDevice)
+        const profile = profileForDevice(step.remoteId, remoteDevice, profileDevice, profiles)
         if (!profile) return { problem: 'needFollow' }
         steps.push({ type: 'follow_me_enable', params: { profile_id: profile } })
       }
@@ -218,14 +240,19 @@ function actionsOf(
   return { steps }
 }
 
-/** The profile that follows the device of this remote, if there is exactly one. */
+/** The enabled profile linked to this conditioner, or the only one on its Broadlink. */
 export function profileForDevice(
   remoteId: string,
   remoteDevice: Record<string, string>,
   profileDevice: Record<string, string>,
+  profiles: ProfileLink[] = [],
 ): string | null {
   const device = remoteDevice[remoteId]
   if (!device) return null
+  const onDevice = profiles.filter((profile) => profile.deviceId === device)
+  const onRemote = onDevice.filter((profile) => profile.remoteId === remoteId)
+  const pool = onRemote.length > 0 ? onRemote : onDevice
+  if (pool.length > 0) return pool.find((profile) => profile.enabled)?.id ?? pool[0]?.id ?? null
   const found = Object.entries(profileDevice).find(([, profileDeviceId]) => profileDeviceId === device)
   return found ? found[0] : null
 }
