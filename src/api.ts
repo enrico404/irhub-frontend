@@ -38,6 +38,7 @@ export interface Remote {
   target_c?: number
   fan_level?: string
   power?: 'on' | 'off' | 'unknown'
+  brand?: 'midea' | 'other'
 }
 
 export interface Code {
@@ -228,10 +229,15 @@ export async function listClimateRemotes(deviceIds: string[]): Promise<Remote[]>
   return groups.flat()
 }
 
-export function createRemote(deviceId: string, name: string, icon = 'remote'): Promise<Remote> {
+export function createRemote(
+  deviceId: string,
+  name: string,
+  icon = 'remote',
+  brand?: 'midea' | 'other',
+): Promise<Remote> {
   return request(`/api/devices/${deviceId}/remotes`, {
     method: 'POST',
-    body: JSON.stringify({ name, icon }),
+    body: JSON.stringify({ name, icon, ...(brand ? { brand } : {}) }),
   })
 }
 

@@ -82,6 +82,7 @@ const sensorId = ref('')
 const target = ref(22)
 const room = ref<number | null>(null)
 const remoteName = ref('')
+const remoteBrand = ref<'midea' | 'other'>('midea')
 const adding = ref(false)
 const cloning = ref(false)
 const renaming = ref(false)
@@ -171,9 +172,13 @@ const followSetup = ref<HTMLElement | null>(null)
 const showSetup = ref(false)
 const setupAttention = ref(false)
 let setupTimer = 0
-const isMidea = computed(() =>
-  codes.value.some((code) => Boolean(readMidea(code.frame_hex) || readMideaFollowMe(code.frame_hex))),
-)
+const isMidea = computed(() => {
+  // The brand chosen at creation decides the command layout. A climate saved
+  // before that choice still counts as Midea when one of its signals is.
+  if (selectedRemote.value?.brand === 'other') return false
+  if (selectedRemote.value?.brand === 'midea') return true
+  return codes.value.some((code) => Boolean(readMidea(code.frame_hex) || readMideaFollowMe(code.frame_hex)))
+})
 const mideaTailByte = computed(() => {
   for (const code of codes.value) {
     const parsed = readMideaFollowMe(code.frame_hex)
@@ -226,6 +231,10 @@ const powerLabel = computed(() => t(`climate.powerState.${powerState.value}`))
 function powerWord(power: string | undefined): string {
   if (power === 'on' || power === 'off') return t(`climate.powerState.${power}`)
   return t('climate.powerState.unknown')
+}
+
+function brandWord(brand: string | undefined): string {
+  return brand === 'other' ? t('climate.brandOther') : t('climate.brandMidea')
 }
 
 function formatTemp(value: number): string {
@@ -715,8 +724,14 @@ async function submitClone() {
 async function addRemote() {
   errorKey.value = ''
   try {
-    const created = await createRemote(deviceId.value, remoteName.value.trim(), 'climate')
+    const created = await createRemote(
+      deviceId.value,
+      remoteName.value.trim(),
+      'climate',
+      remoteBrand.value,
+    )
     remoteName.value = ''
+    remoteBrand.value = 'midea'
     adding.value = false
     await loadRemotes()
     remoteId.value = created.id
@@ -770,7 +785,7 @@ function temperatureFrame(): string {
 
 async function bump(delta: number) {
   const frame = temperatureFrame()
-  if (frame && deviceId.value) {
+  if (isMidea.value && frame && deviceId.value) {
     if (!remoteId.value || busy.value) return
     const next = Math.min(30, Math.max(17, target.value + delta))
     // The frame carries the fan too: keep the speed the user chose, or + would reset it.
@@ -1198,6 +1213,10 @@ async function useChild(child: TapoChild) {
           @click="remoteId = remote.id"
         >
           <span>{{ remote.name }}</span>
+          <span
+            v-if="remote.brand"
+            class="meta"
+          >{{ brandWord(remote.brand) }}</span>
           <span class="meta">{{ powerWord(remote.power) }}</span>
           <span
             v-if="remoteSensorName(remote.id)"
@@ -1221,9 +1240,27 @@ async function useChild(child: TapoChild) {
           <span>{{ t('common.name') }}</span>
           <input
             v-model="remoteName"
+            name="climate-name"
             required
           >
         </label>
+        <label class="field">
+          <span>{{ t('climate.brand') }}</span>
+          <select
+            v-model="remoteBrand"
+            name="climate-brand"
+          >
+            <option value="midea">
+              {{ t('climate.brandMidea') }}
+            </option>
+            <option value="other">
+              {{ t('climate.brandOther') }}
+            </option>
+          </select>
+        </label>
+        <p class="help">
+          {{ remoteBrand === 'other' ? t('climate.brandOtherHelp') : t('climate.brandMideaHelp') }}
+        </p>
         <button
           class="btn btn-primary"
           type="submit"
@@ -1413,7 +1450,7 @@ async function useChild(child: TapoChild) {
           <div class="pad-temp">
             <button
               class="pad-round"
-              :class="{ 'is-missing': !temperatureFrame() && !known('up') }"
+              :class="{ 'is-missing': !(isMidea && temperatureFrame()) && !known('up') }"
               type="button"
               :aria-label="t('climate.up')"
               :disabled="Boolean(busy)"
@@ -1423,7 +1460,7 @@ async function useChild(child: TapoChild) {
             </button>
             <button
               class="pad-round"
-              :class="{ 'is-missing': !temperatureFrame() && !known('down') }"
+              :class="{ 'is-missing': !(isMidea && temperatureFrame()) && !known('down') }"
               type="button"
               :aria-label="t('climate.down')"
               :disabled="Boolean(busy)"

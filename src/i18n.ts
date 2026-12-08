@@ -149,6 +149,11 @@ export const messages = {
     climate: {
       lead: 'Scegli il BroadLink, poi il condizionatore. I tasti pieni inviano; quelli tratteggiati imparano il telecomando originale.',
       add: 'Aggiungi condizionatore',
+      brand: 'Marca',
+      brandMidea: 'Midea / Arca',
+      brandOther: 'Altra marca',
+      brandMideaHelp: 'Temperatura e ventole vengono scritte nel segnale. Accensione usa lo stato che vedi qui.',
+      brandOtherHelp: 'Ogni tasto invia il segnale imparato per intero, con i gradi e le ventole di quando l’hai imparato.',
       clone: 'Clona',
       cloneHelp: 'Nasce una copia con gli stessi tasti, la stessa temperatura e la stessa ventola. Segui, se c’era, arriva spento sul BroadLink e sul sensore che scegli.',
       cloneDevice: 'BroadLink della copia',
@@ -205,7 +210,7 @@ export const messages = {
       learnKey: 'Impara',
       setupTitle: 'Prepara Segui',
       setupLead: 'Tre passi, una volta sola. Poi Segui parte da solo ogni volta che premi Accensione.',
-      setupLeadMidea: 'Condizionatore Midea riconosciuto: basta scegliere il sensore. L’attivazione e gli aggiornamenti silenziosi ogni 3 minuti vengono calcolati in automatico per ogni temperatura.',
+      setupLeadMidea: 'Midea / Arca: basta scegliere il sensore. L’attivazione e gli aggiornamenti silenziosi ogni 3 minuti vengono calcolati in automatico per ogni temperatura.',
       setupLeadExtra: 'Segui non è un altro telecomando: manda solo la temperatura che sente il sensore. I gradi impostati sul condizionatore restano quelli che scegli tu.',
       stepSensor: 'Sensore della stanza',
       stepSensorHelp: 'Segui comunica la temperatura di questo sensore.',
@@ -502,6 +507,7 @@ export const messages = {
         name: 'Scrivi un nome',
         not_found: 'Telecomando non trovato',
         device: 'Questo clima non appartiene a questo BroadLink',
+        brand: 'Scegli Midea / Arca oppure un’altra marca',
       },
       code: {
         frame: 'Il segnale infrarosso non è valido',

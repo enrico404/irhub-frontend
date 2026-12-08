@@ -902,4 +902,79 @@ describe('RemotesView', () => {
     expect(wrapper.find('input[name="device-name"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('asks for the brand when adding a climate and posts the choice', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes') && method === 'POST') {
+          return { ok: true, status: 201, json: async () => ({ ...remote, id: 'new', brand: 'other' }) }
+        }
+        if (path.endsWith('/remotes')) return ok([remote])
+        if (path.endsWith('/codes')) return ok([])
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Aggiungi condizionatore'))
+    const add = wrapper.findAll('button').find((button) => button.text() === 'Aggiungi condizionatore')
+    expect(add).toBeTruthy()
+    await add!.trigger('click')
+    const brand = wrapper.get('select[name="climate-brand"]')
+    expect(brand.text()).toContain('Midea / Arca')
+    expect(brand.text()).toContain('Altra marca')
+    await brand.setValue('other')
+    await wrapper.get('input[name="climate-name"]').setValue('Camera')
+    const form = wrapper.findAll('form').find((item) => item.find('select[name="climate-brand"]').exists())
+    expect(form).toBeTruthy()
+    await form!.trigger('submit')
+    await flushPromises()
+
+    const posted = calls.find((call) => call.startsWith('POST') && call.includes('/remotes'))
+    expect(posted).toBeTruthy()
+    expect(JSON.parse(posted!.slice(posted!.indexOf('{')))).toMatchObject({
+      name: 'Camera',
+      icon: 'climate',
+      brand: 'other',
+    })
+    wrapper.unmount()
+  })
+
+  it('sends the learned button whole when the climate is another brand', async () => {
+    const calls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url)
+        const method = init?.method ?? 'GET'
+        if (method !== 'GET') calls.push(`${method} ${path} ${String(init?.body ?? '')}`)
+        if (path === '/api/devices') return ok([device])
+        if (path.endsWith('/remotes')) return ok([{ ...remote, brand: 'other', target_c: 20 }])
+        if (path.endsWith('/codes') && method === 'GET') {
+          return ok([{ id: 'up', remote_id: 'rem', name: 'up', frame_hex: mideaSample(23) }])
+        }
+        if (path.includes('/send')) return ok({})
+        if (path === '/api/sensors') return ok([])
+        if (path === '/api/follow-me' || path === '/api/follow-me/status') return ok([])
+        return ok([])
+      }),
+    )
+
+    const wrapper = mount(RemotesView, { global: { plugins: [createAppI18n()] } })
+    await vi.waitFor(() => expect(wrapper.get('.lcd-target').text()).toBe('20°'))
+    await wrapper.get('[aria-label="Aumenta"]').trigger('click')
+    await flushPromises()
+
+    expect(calls.some((call) => call.startsWith('POST /api/codes/up/send'))).toBe(true)
+    expect(calls.some((call) => call.includes('/api/devices/dev/send'))).toBe(false)
+    wrapper.unmount()
+  })
 })
