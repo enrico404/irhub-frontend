@@ -12,7 +12,42 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="IRHub" />
+    <meta name="irhub-version" content="%APP_VERSION%" />
     <title>IRHub</title>
+    <script>
+      ;(function () {
+        var node = document.querySelector('meta[name="irhub-version"]')
+        var current = node ? node.content : ''
+        if (!current || current.charAt(0) === '%') return
+
+        function check() {
+          fetch('/api/version', { cache: 'no-store' })
+            .then(function (response) {
+              return response.ok ? response.json() : null
+            })
+            .then(function (data) {
+              if (!data || !data.version || data.version === current) return
+              var key = 'irhub-reload'
+              try {
+                if (sessionStorage.getItem(key) === data.version) return
+                sessionStorage.setItem(key, data.version)
+              } catch (error) {
+                return
+              }
+              var next = new URL(location.href)
+              next.searchParams.set('v', data.version)
+              location.replace(next.href)
+            })
+            .catch(function () {})
+        }
+
+        check()
+        window.addEventListener('pageshow', check)
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') check()
+        })
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

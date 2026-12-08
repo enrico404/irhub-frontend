@@ -243,7 +243,13 @@ export function createRemote(
 
 export function updateRemote(
   id: string,
-  patch: { name?: string; sensorId?: string | null; targetC?: number; fanLevel?: string },
+  patch: {
+    name?: string
+    sensorId?: string | null
+    targetC?: number
+    fanLevel?: string
+    brand?: 'midea' | 'other'
+  },
 ): Promise<Remote> {
   return request(`/api/remotes/${id}`, {
     method: 'PATCH',
@@ -253,6 +259,7 @@ export function updateRemote(
       clear_sensor: patch.sensorId === null || patch.sensorId === '',
       target_c: patch.targetC ?? null,
       fan_level: patch.fanLevel ?? null,
+      ...(patch.brand ? { brand: patch.brand } : {}),
     }),
   })
 }

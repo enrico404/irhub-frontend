@@ -918,7 +918,7 @@ body:has(.is-menu) {
 
 .caption-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
 }
 
@@ -928,10 +928,44 @@ body:has(.is-menu) {
   font-weight: 700;
 }
 
+.brand-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.brand-pick button {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.brand-pick button.is-on {
+  border-color: transparent;
+  background: var(--accent-solid);
+  color: var(--accent-ink);
+}
+
+.remote .help {
+  color: #c8b8a4;
+}
+
+.name-edit.is-danger {
+  border-color: #ffb4ab;
+  color: #ffb4ab;
+}
+
 .name-edit {
   flex: 0 0 auto;
   min-height: 32px;
   padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid rgb(255 255 255 / 45%);
   border-radius: 999px;
   background: rgb(255 255 255 / 10%);

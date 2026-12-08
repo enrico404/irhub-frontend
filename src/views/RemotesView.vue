@@ -14,6 +14,7 @@ import {
   createTapoSensor,
   deleteCode,
   deleteProfile,
+  deleteRemote,
   discoverTapo,
   discoverTapoHubs,
   savedTapoAccount,
@@ -84,6 +85,8 @@ const room = ref<number | null>(null)
 const remoteName = ref('')
 const remoteBrand = ref<'midea' | 'other'>('midea')
 const adding = ref(false)
+const addPanel = ref<HTMLElement | null>(null)
+const confirmingDelete = ref(false)
 const cloning = ref(false)
 const renaming = ref(false)
 const renamingDevice = ref(false)
@@ -231,10 +234,6 @@ const powerLabel = computed(() => t(`climate.powerState.${powerState.value}`))
 function powerWord(power: string | undefined): string {
   if (power === 'on' || power === 'off') return t(`climate.powerState.${power}`)
   return t('climate.powerState.unknown')
-}
-
-function brandWord(brand: string | undefined): string {
-  return brand === 'other' ? t('climate.brandOther') : t('climate.brandMidea')
 }
 
 function formatTemp(value: number): string {
@@ -530,10 +529,17 @@ watch(deviceId, async (id, previous) => {
   }
 })
 
+watch(adding, (open) => {
+  if (!open) return
+  confirmingDelete.value = false
+  void nextTick(() => addPanel.value?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }))
+})
+
 watch(remoteId, async (id, previous) => {
   if (!id || id === previous) return
   cloning.value = false
   renaming.value = false
+  confirmingDelete.value = false
   applyRemoteSensor()
   try {
     await loadCodes()
@@ -613,6 +619,7 @@ function openRename() {
   cloning.value = false
   adding.value = false
   renamingDevice.value = false
+  confirmingDelete.value = false
   renameName.value = current.name
   renaming.value = true
 }
@@ -714,6 +721,26 @@ async function submitClone() {
     pinnedRemoteId.value = created.id
     if (created.device_id === deviceId.value) await loadDevice()
     else deviceId.value = created.device_id
+  } catch (error) {
+    showError(error)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function removeClimate() {
+  if (!remoteId.value || busy.value) return
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true
+    return
+  }
+  errorKey.value = ''
+  busy.value = 'delete'
+  try {
+    await deleteRemote(remoteId.value)
+    confirmingDelete.value = false
+    await loadRemotes()
+    await loadCodes()
   } catch (error) {
     showError(error)
   } finally {
@@ -1213,10 +1240,6 @@ async function useChild(child: TapoChild) {
           @click="remoteId = remote.id"
         >
           <span>{{ remote.name }}</span>
-          <span
-            v-if="remote.brand"
-            class="meta"
-          >{{ brandWord(remote.brand) }}</span>
           <span class="meta">{{ powerWord(remote.power) }}</span>
           <span
             v-if="remoteSensorName(remote.id)"
@@ -1233,9 +1256,39 @@ async function useChild(child: TapoChild) {
       </div>
       <form
         v-if="adding"
+        ref="addPanel"
         class="panel"
         @submit.prevent="addRemote"
       >
+        <div
+          class="brand-pick"
+          role="radiogroup"
+          :aria-label="t('climate.brand')"
+        >
+          <button
+            type="button"
+            role="radio"
+            data-action="add-brand-midea"
+            :aria-checked="remoteBrand === 'midea'"
+            :class="{ 'is-on': remoteBrand === 'midea' }"
+            @click="remoteBrand = 'midea'"
+          >
+            {{ t('climate.brandMidea') }}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            data-action="add-brand-other"
+            :aria-checked="remoteBrand === 'other'"
+            :class="{ 'is-on': remoteBrand === 'other' }"
+            @click="remoteBrand = 'other'"
+          >
+            {{ t('climate.brandOther') }}
+          </button>
+        </div>
+        <p class="help">
+          {{ remoteBrand === 'other' ? t('climate.brandOtherHelp') : t('climate.brandMideaHelp') }}
+        </p>
         <label class="field">
           <span>{{ t('common.name') }}</span>
           <input
@@ -1244,23 +1297,6 @@ async function useChild(child: TapoChild) {
             required
           >
         </label>
-        <label class="field">
-          <span>{{ t('climate.brand') }}</span>
-          <select
-            v-model="remoteBrand"
-            name="climate-brand"
-          >
-            <option value="midea">
-              {{ t('climate.brandMidea') }}
-            </option>
-            <option value="other">
-              {{ t('climate.brandOther') }}
-            </option>
-          </select>
-        </label>
-        <p class="help">
-          {{ remoteBrand === 'other' ? t('climate.brandOtherHelp') : t('climate.brandMideaHelp') }}
-        </p>
         <button
           class="btn btn-primary"
           type="submit"
@@ -1396,6 +1432,15 @@ async function useChild(child: TapoChild) {
                 @click="openClone"
               >
                 {{ t('climate.clone') }}
+              </button>
+              <button
+                class="name-edit is-danger"
+                type="button"
+                data-action="delete-remote"
+                :disabled="busy !== ''"
+                @click="removeClimate"
+              >
+                {{ confirmingDelete ? t('common.confirmDelete') : t('common.delete') }}
               </button>
             </span>
           </span>
